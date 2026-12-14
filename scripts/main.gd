@@ -187,7 +187,7 @@ func v_or(b: PackedVector2Array, i: int) -> float:
 	return b[i].x
 
 func _setup_audio() -> void:
-	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui"]:
+	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui", "saw"]:
 		var path := "res://audio/%s.wav" % n
 		var st = load(path)
 		if st != null:
@@ -196,7 +196,7 @@ func _setup_audio() -> void:
 			push_warning("audio missing: " + path)
 	AudioServer.set_bus_mute(0, false)
 	AudioServer.set_bus_volume_db(0, 0.0)
-	print("AUDIO loaded=", snd.size(), "/14")
+	print("AUDIO loaded=", snd.size(), "/15")
 
 func _apply_lang() -> void:
 	if lang == "ar":
@@ -291,6 +291,8 @@ func _input(event: InputEvent) -> void:
 			game.restart()
 
 func _hit(pos: Vector2) -> String:
+	if Rect2(500, 660, 280, 52).has_point(pos):
+		return "testsnd"
 	if state == "play":
 		if _c(pos, 1244, 44, 30):
 			return "pause"
@@ -362,6 +364,12 @@ func _press_action(tgt: String) -> void:
 			accent_D = accent.darkened(0.28)
 			_save()
 			play_sfx("ui")
+			return
+		"testsnd":
+			muted = false
+			play_sfx("win")
+			game.flash = 0.2
+			game.flash_col = Color(1, 1, 1)
 			return
 		"mute":
 			muted = not muted
@@ -446,6 +454,7 @@ func _draw() -> void:
 		_draw_levels()
 	elif state == "finale":
 		_draw_finale()
+	_draw_audio_debug()
 	if vignette:
 		draw_texture_rect(vignette, Rect2(0, 0, 1280, 720), false, Color(1, 1, 1, 1))
 
@@ -509,6 +518,29 @@ func _colour_swatch(c: String) -> Color:
 		"cyan": return Color(0.36, 0.80, 0.88)
 		"pink": return Color(1.0, 0.50, 0.62)
 	return Color(1.0, 0.78, 0.28)
+
+func _draw_audio_debug() -> void:
+	var db: float = AudioServer.get_bus_volume_db(0)
+	var mu: bool = AudioServer.is_bus_mute(0)
+	var playing := 0
+	for pl in players:
+		if pl.playing:
+			playing += 1
+	var lines := [
+		"MIX %d Hz" % int(AudioServer.get_mix_rate()),
+		"BUS0 mute=%s  vol=%.1f dB" % [str(mu), db],
+		"SOUNDS loaded %d / 15" % snd.size(),
+		"PLAYING %d of %d" % [playing, players.size()],
+		"MUTED flag %s" % str(muted),
+	]
+	draw_rect(Rect2(14, 14, 430, 158), Color(0.02, 0.03, 0.07, 0.82), true)
+	draw_rect(Rect2(14, 14, 430, 158), Color(0.45, 0.5, 0.7, 0.5), false, 1.5)
+	for i in lines.size():
+		draw_string(f_reg, Vector2(26, 42 + i * 27), lines[i], HORIZONTAL_ALIGNMENT_LEFT, 410, 18, Color(0.85, 0.9, 1.0))
+	var r := Rect2(500, 660, 280, 52)
+	draw_pill_shape(r, 26.0, Color(1, 1, 1, 0.10))
+	draw_pill_shape(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 4)), 24.0, Color(0.07, 0.08, 0.14, 0.92))
+	draw_string(f_bold, Vector2(r.position.x, r.position.y + 34), "TEST SOUND", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22, accent)
 
 func _draw_lang_pill() -> void:
 	var r := Rect2(34, 34, 104, 46)
