@@ -47,3 +47,12 @@ Package: `com.wastudio.thefloorlies`, minSdk 21, targetSdk 34, arm64-v8a only.
 - password: vault entry "WA Studio games signing key (alias wastudio)"
 Every later version must be signed with this same key, otherwise the update will
 not install over an existing install.
+
+## 0.3 identity pass
+- `tools/make_logo.py` generates every identity asset: `img/logo_wordmark.png` (English wordmark,
+  Archivo Black, with the broken gold floor line), `img/icon_512.png`, the adaptive layers
+  `img/icon_fg_432.png` + `img/icon_bg_432.png`, `art/banner_1280x640.png`, and the launcher-grid
+  and adaptive-mask mocks used to check the icon at real sizes.
+- English UI font: Noto Sans Regular/Bold/Black in `fonts_en/`. Arabic stays on Almarai.
+- All player-facing strings live in `scripts/strings.gd` (`en` + `ar`); level names and taunts carry
+  `name_en` / `taunt_en` in `scripts/levels.gd`. Default language is `en`, saved in `user://save.json`.

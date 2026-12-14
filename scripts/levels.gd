@@ -16,7 +16,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 1
 	out.append({
 		"name": "البداية",
+		"name_en": "The Start",
 		"taunt": "أرض عادية. ماذا يمكن أن يحدث؟",
+		"taunt_en": "A normal floor. What could go wrong?",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 12, 1), Rect2(14, 17, 18, 1)],
@@ -29,7 +31,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 2
 	out.append({
 		"name": "الفجوة",
+		"name_en": "The Gap",
 		"taunt": "الفجوة بسيطة. القفزة بسيطة.",
+		"taunt_en": "The gap is simple. The jump is simple.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 10, 1), Rect2(13, 17, 19, 1)],
@@ -42,7 +46,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 3
 	out.append({
 		"name": "الباب الهارب",
+		"name_en": "Running Door",
 		"taunt": "الباب ما يحب الزحمة.",
+		"taunt_en": "The door doesn't like crowds.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(22, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 32, 1)],
@@ -57,7 +63,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 4
 	out.append({
 		"name": "تحت الأرض",
+		"name_en": "Underground",
 		"taunt": "الأرض هادئة اليوم.",
+		"taunt_en": "The floor is quiet today.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 32, 1)],
@@ -73,7 +81,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 5
 	out.append({
 		"name": "السقف",
+		"name_en": "The Ceiling",
 		"taunt": "انظر فوق قبل ما تنظر قدام.",
+		"taunt_en": "Look up before you look ahead.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 20, 1), Rect2(23, 17, 9, 1)],
@@ -81,15 +91,17 @@ static func all() -> Array:
 		"vanish": [],
 		"spikes": [],
 		"traps": [
-			{"type": "spike_down", "rect": Rect2(12, 1, 3, 1), "trigger_x": 8.0, "warn": 0.45, "fall_to": 15.0, "hold": 1.1},
-			{"type": "spike_down", "rect": Rect2(26, 1, 2, 1), "trigger_x": 22.0, "warn": 0.4, "fall_to": 14.0, "hold": 1.2},
+			{"type": "spike_down", "rect": Rect2(12, 1, 3, 1), "trigger_x": 8.0, "warn": 0.45, "fall_to": 16.2, "hold": 1.1},
+			{"type": "spike_down", "rect": Rect2(26, 1, 2, 1), "trigger_x": 22.0, "warn": 0.4, "fall_to": 16.0, "hold": 1.2},
 		],
 	})
 
 	# ---------------------------------------------------------------- 6
 	out.append({
 		"name": "المطرقة",
+		"name_en": "The Hammer",
 		"taunt": "لا تستعجل.",
+		"taunt_en": "Don't rush.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 32, 1)],
@@ -97,15 +109,17 @@ static func all() -> Array:
 		"vanish": [],
 		"spikes": [],
 		"traps": [
-			{"type": "crush", "rect": Rect2(13, 3, 3, 2), "trigger_x": 11.0, "warn": 0.4, "drop_to": 15.0, "hold": 0.9},
-			{"type": "crush", "rect": Rect2(25, 3, 2, 2), "trigger_x": 23.0, "warn": 0.35, "drop_to": 15.0, "hold": 0.9},
+			{"type": "crush", "rect": Rect2(13, 3, 3, 2), "trigger_x": 11.0, "warn": 0.4, "drop_to": 16.6, "hold": 0.9},
+			{"type": "crush", "rect": Rect2(25, 3, 2, 2), "trigger_x": 23.0, "warn": 0.35, "drop_to": 16.6, "hold": 0.9},
 		],
 	})
 
 	# ---------------------------------------------------------------- 7
 	out.append({
 		"name": "المنشار",
+		"name_en": "The Saw",
 		"taunt": "شي يتحرك تحت.",
+		"taunt_en": "Something moves down there.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 32, 1)],
@@ -120,7 +134,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 8
 	out.append({
 		"name": "بابين",
+		"name_en": "Two Doors",
 		"taunt": "بابين. واحد بس صادق.",
+		"taunt_en": "Two doors. Only one is honest.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 32, 1)],
@@ -136,7 +152,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 9
 	out.append({
 		"name": "الأسهم",
+		"name_en": "Arrows",
 		"taunt": "الجدار ما يحبك.",
+		"taunt_en": "The wall doesn't like you.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 11, 1), Rect2(15, 17, 17, 1)],
@@ -152,7 +170,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 10
 	out.append({
 		"name": "الأرض تتحرك",
+		"name_en": "Floor Moves",
 		"taunt": "كل شي مؤقت.",
+		"taunt_en": "Everything is temporary.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 10, 1), Rect2(15, 17, 17, 1)],
@@ -167,7 +187,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 11
 	out.append({
 		"name": "الغرفة الصغيرة",
+		"name_en": "Small Room",
 		"taunt": "لا مساحة. لا وقت.",
+		"taunt_en": "No room. No time.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [Rect2(0, 17, 32, 1)],
@@ -175,7 +197,7 @@ static func all() -> Array:
 		"vanish": [],
 		"spikes": [],
 		"traps": [
-			{"type": "crush", "rect": Rect2(8, 2, 4, 2), "trigger_x": 5.0, "warn": 0.4, "drop_to": 14.0, "hold": 1.0},
+			{"type": "crush", "rect": Rect2(8, 2, 4, 2), "trigger_x": 5.0, "warn": 0.4, "drop_to": 16.6, "hold": 1.0},
 			{"type": "spike_up", "rect": Rect2(15, 16, 4, 1), "trigger_x": 12.0, "warn": 0.5, "hold": 1.4},
 			{"type": "door_swap", "to": Vector2(6, 15), "trigger_near": 4.0},
 		],
@@ -184,7 +206,9 @@ static func all() -> Array:
 	# ---------------------------------------------------------------- 12
 	out.append({
 		"name": "الحقيقة",
+		"name_en": "The Truth",
 		"taunt": "آخر كذبة.",
+		"taunt_en": "The last lie.",
 		"spawn": Vector2i(2, 16),
 		"door": Rect2(27, 15, 1, 2),
 		"solid": frame() + [

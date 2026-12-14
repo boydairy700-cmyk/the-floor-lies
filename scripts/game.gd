@@ -45,6 +45,7 @@ var door: Rect2 = Rect2()
 var door_home: Rect2 = Rect2()
 var door_vel := Vector2.ZERO
 var menu_mode := false
+var lang := "en"
 var door_alpha := 1.0
 var door_scale := 1.0
 
@@ -84,6 +85,10 @@ func _ready() -> void:
 			"a": randf_range(0.05, 0.22),
 		})
 	z_index = 0
+
+func set_lang(l: String) -> void:
+	if l != lang:
+		lang = l
 
 func controls(left: bool, right: bool, jump: bool) -> void:
 	ctl_left = left
@@ -562,7 +567,7 @@ func _step_traps(dt: float) -> void:
 					_puff(fpos + Vector2(T * 0.5, T), 18, Color(0.25, 0.9, 0.7, 0.5), 220.0)
 					_sfx("fake")
 					shake = max(shake, 0.4)
-					_add_float_text("مو هذا", fpos + Vector2(T * 0.5, -10.0), C_MINT)
+					_add_float_text("NOT THIS ONE" if lang == "en" else "مو هذا", fpos + Vector2(T * 0.5, -10.0), C_MINT)
 				if tr["state"] == "open":
 					tr["k"] = min(1.0, tr["k"] + dt * 3.0)
 					var h2: float = tr["k"] * T * 0.85

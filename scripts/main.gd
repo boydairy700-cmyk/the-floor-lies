@@ -3,6 +3,7 @@ extends Node2D
 
 const LV = preload("res://scripts/levels.gd")
 const Game = preload("res://scripts/game.gd")
+const STR = preload("res://scripts/strings.gd")
 
 const C_BG0 := Color(0.031, 0.039, 0.078)
 const C_BG1 := Color(0.078, 0.094, 0.165)
@@ -21,6 +22,8 @@ var level_index := 0
 var total_deaths := 0
 var unlocked := 1
 var muted := false
+var lang := "en"
+var logo: Texture2D
 var intro_t := 0.0
 var press := {}          # finger index -> target id
 var anim := {}           # target id -> 0..1 press animation
@@ -34,14 +37,24 @@ var shots_dir := ""
 var f_reg: Font
 var f_bold: Font
 var f_x: Font
+var f_ar_reg: Font
+var f_ar_bold: Font
+var f_ar_x: Font
+var f_en_reg: Font
+var f_en_bold: Font
+var f_en_x: Font
 var players: Array = []
 var snd := {}
 var vignette: Texture2D
 
 func _ready() -> void:
-	f_reg = load("res://fonts/Almarai-Regular.ttf")
-	f_bold = load("res://fonts/Almarai-Bold.ttf")
-	f_x = load("res://fonts/Almarai-ExtraBold.ttf")
+	f_ar_reg = load("res://fonts/Almarai-Regular.ttf")
+	f_ar_bold = load("res://fonts/Almarai-Bold.ttf")
+	f_ar_x = load("res://fonts/Almarai-ExtraBold.ttf")
+	f_en_reg = load("res://fonts_en/NotoSans-Regular.ttf")
+	f_en_bold = load("res://fonts_en/NotoSans-Bold.ttf")
+	f_en_x = load("res://fonts_en/NotoSans-Black.ttf")
+	logo = load("res://img/logo_wordmark.png")
 	vignette = load("res://img/vignette.png")
 	var gl := CanvasLayer.new()
 	gl.layer = -1
@@ -50,6 +63,7 @@ func _ready() -> void:
 	game.set_script(Game)
 	gl.add_child(game)
 	_load_save()
+	_apply_lang()
 	_setup_audio()
 	state = "menu"
 	for i in 8:
@@ -66,12 +80,33 @@ func _parse_args() -> void:
 			_run_shots()
 		elif a.begins_with("--bot="):
 			_run_bot(a.substr(6))
+		elif a == "--finale":
+			_run_finale_shot()
 
 func _setup_audio() -> void:
 	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui"]:
 		var path := "res://audio/%s.wav" % n
 		if ResourceLoader.exists(path):
 			snd[n] = load(path)
+
+func _apply_lang() -> void:
+	if lang == "ar":
+		f_reg = f_ar_reg
+		f_bold = f_ar_bold
+		f_x = f_ar_x
+	else:
+		f_reg = f_en_reg
+		f_bold = f_en_bold
+		f_x = f_en_x
+	if game and game.has_method("set_lang"):
+		game.set_lang(lang)
+
+func L(key: String) -> String:
+	return STR.t(key, lang)
+
+func lvl_name(i: int) -> String:
+	var d: Dictionary = LV.all()[i]
+	return d["name_en"] if lang == "en" else d["name"]
 
 func play_sfx(name: String) -> void:
 	if muted:
@@ -90,14 +125,17 @@ func _load_save() -> void:
 		return
 	var d = JSON.parse_string(f.get_as_text())
 	if typeof(d) == TYPE_DICTIONARY:
-		unlocked = int(d.get("unlocked", 1))
+		unlocked = clampi(int(d.get("unlocked", 1)), 1, LV.all().size())
 		muted = bool(d.get("mute", false))
+		lang = str(d.get("lang", "en"))
+		if lang != "ar":
+			lang = "en"
 
 func _save() -> void:
 	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"unlocked": unlocked, "mute": muted}))
+	f.store_string(JSON.stringify({"unlocked": unlocked, "mute": muted, "lang": lang}))
 
 # ------------------------------------------------------------------ flow
 func start_level(idx: int) -> void:
@@ -110,7 +148,7 @@ func start_level(idx: int) -> void:
 
 func _on_cleared() -> void:
 	total_deaths += game.deaths
-	unlocked = max(unlocked, level_index + 2)
+	unlocked = clampi(max(unlocked, level_index + 2), 1, LV.all().size())
 	_save()
 	if level_index + 1 < LV.all().size():
 		start_level(level_index + 1)
@@ -154,9 +192,11 @@ func _hit(pos: Vector2) -> String:
 	if state == "menu":
 		if _c(pos, 1216, 56, 34):
 			return "mute"
-		if Rect2(440, 404, 400, 96).has_point(pos):
+		if Rect2(34, 34, 104, 46).has_point(pos):
+			return "lang"
+		if Rect2(400, 430, 480, 96).has_point(pos):
 			return "play"
-		if Rect2(520, 524, 240, 68).has_point(pos):
+		if Rect2(510, 550, 260, 68).has_point(pos):
 			return "levels"
 		return ""
 	if state == "levels":
@@ -200,6 +240,10 @@ func _press_action(tgt: String) -> void:
 			state = "menu"
 		"mute":
 			muted = not muted
+			_save()
+		"lang":
+			lang = "ar" if lang == "en" else "en"
+			_apply_lang()
 			_save()
 		"pause":
 			play_sfx("ui")
@@ -259,6 +303,8 @@ func _process(delta: float) -> void:
 	else:
 		game.controls(false, false, false)
 	game.menu_mode = state != "play" and state != "pause"
+	if game.has_method("set_lang"):
+		game.set_lang(lang)
 	queue_redraw()
 
 # ------------------------------------------------------------------ draw
@@ -291,26 +337,23 @@ func _draw_menu() -> void:
 			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 38), Color(0.157, 0.184, 0.302), true)
 			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 3), Color(0.302, 0.353, 0.549), true)
 	_draw_menu_hero()
-	# title
-	var breath: float = 1.0 + 0.012 * sin(menu_t * 1.4)
-	draw_set_transform(Vector2(640, 210), 0.0, Vector2(breath, breath))
-	draw_string(f_x, Vector2(-600, 6), "الأرض تكذب", HORIZONTAL_ALIGNMENT_CENTER, 1200.0, 128, Color(0, 0, 0, 0.35))
-	draw_string(f_x, Vector2(-600, 0), "الأرض تكذب", HORIZONTAL_ALIGNMENT_CENTER, 1200.0, 128, C_CREAM)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# rule
-	draw_line(Vector2(490, 268), Vector2(600, 268), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.5), 2.0)
-	draw_line(Vector2(680, 268), Vector2(790, 268), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.5), 2.0)
-	draw_set_transform(Vector2(640, 268), PI * 0.25, Vector2.ONE)
-	draw_rect(Rect2(-5, -5, 10, 10), C_GOLD, true)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_string(f_bold, Vector2(0, 322), "لعبة أفخاخ · 12 مستوى", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 30, C_MUTED)
+	# logo
+	if logo:
+		var lw: float = 860.0 * (1.0 + 0.008 * sin(menu_t * 1.3))
+		var lh: float = lw * float(logo.get_height()) / float(logo.get_width())
+		var lx: float = 640.0 - lw * 0.5
+		var ly: float = 96.0
+		draw_texture_rect(logo, Rect2(lx + 3, ly + 6, lw, lh), false, Color(0, 0, 0, 0.35))
+		draw_texture_rect(logo, Rect2(lx, ly, lw, lh), false, Color(1, 1, 1, 1))
+		draw_string(f_reg, Vector2(0, 96.0 + lh + 34.0), L("tagline"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, C_MUTED)
 	# start button
-	var label := "ابدأ" if unlocked <= 1 else "تابع · المستوى %d" % unlocked
-	_draw_pill(Rect2(440, 404, 400, 96), label, "play", 44, true)
-	_draw_pill(Rect2(520, 524, 240, 68), "المستويات", "levels", 30, false)
-	# sound
+	var label := L("play") if unlocked <= 1 else L("continue") % unlocked
+	_draw_pill(Rect2(400, 430, 480, 96), label, "play", 34 if lang == "en" else 38, true)
+	_draw_pill(Rect2(510, 550, 260, 68), L("levels"), "levels", 26 if lang == "en" else 30, false)
+	# language + sound
+	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.2", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v0.3", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -336,6 +379,13 @@ func _draw_menu_hero() -> void:
 	draw_pill_shape(Rect2(bx - 13, by - 10, 10, 8), 3.0, Color(0.15, 0.16, 0.24))
 	draw_pill_shape(Rect2(bx + 3, by - 10, 10, 8), 3.0, Color(0.15, 0.16, 0.24))
 
+func _draw_lang_pill() -> void:
+	var r := Rect2(34, 34, 104, 46)
+	draw_pill_shape(r, 23.0, Color(1, 1, 1, 0.10))
+	draw_pill_shape(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 4)), 21.0, Color(0.07, 0.08, 0.14, 0.9))
+	var lbl := "عربي" if lang == "en" else "EN"
+	draw_string(f_bold if lang == "en" else f_ar_bold, Vector2(r.position.x, r.position.y + 31), lbl, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22, C_TEXT)
+
 func _draw_sound(c: Vector2) -> void:
 	draw_circle(c, 30.0, Color(1, 1, 1, 0.05))
 	draw_arc(c, 30.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 2.0)
@@ -357,7 +407,8 @@ func _draw_pill(r: Rect2, label: String, id: String, fs: int, primary: bool) -> 
 		draw_pill_shape(Rect2(rr.position + Vector2(0, 5), rr.size), r.size.y * 0.5, Color(0, 0, 0, 0.38))
 		draw_pill_shape(rr, r.size.y * 0.5, C_GOLD_D)
 		draw_pill_shape(Rect2(rr.position + Vector2(2, 2), rr.size - Vector2(4, 4)), r.size.y * 0.5 - 2.0, C_GOLD)
-		draw_pill_shape(Rect2(rr.position + Vector2(26, 5), Vector2(rr.size.x - 52, rr.size.y * 0.30)), r.size.y * 0.15, Color(1, 0.96, 0.80, 0.28))
+		draw_rect(Rect2(rr.position + Vector2(30, 6), Vector2(rr.size.x - 60, rr.size.y * 0.26)), Color(1, 0.97, 0.84, 0.20), true)
+		draw_rect(Rect2(rr.position + Vector2(30, 6), Vector2(rr.size.x - 60, 2)), Color(1, 0.99, 0.92, 0.28), true)
 		draw_string(f_x, Vector2(-r.size.x * 0.5, 16), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, Color(0.14, 0.10, 0.03))
 	else:
 		draw_pill_shape(rr, r.size.y * 0.5, Color(1, 1, 1, 0.13 + a * 0.10))
@@ -386,7 +437,7 @@ func _level_cell(i: int) -> Rect2:
 	return Rect2(x0 + float(col) * (w + gap), 190.0 + float(row) * (h + gap), w, h)
 
 func _draw_levels() -> void:
-	draw_string(f_x, Vector2(0, 120), "المستويات", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 62, C_CREAM)
+	draw_string(f_x, Vector2(0, 120), L("levels"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 58, C_CREAM)
 	draw_line(Vector2(560, 146), Vector2(720, 146), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.4), 2.0)
 	# back
 	draw_circle(Vector2(68, 64), 28.0, Color(1, 1, 1, 0.06))
@@ -403,7 +454,7 @@ func _draw_levels() -> void:
 			draw_pill_shape(cell, 18.0, bg.lerp(Color(0.16, 0.19, 0.29), a))
 			draw_pill_shape(Rect2(cell.position + Vector2(1, 1), Vector2(cell.size.x - 2, 3)), 2.0, Color(0.302, 0.353, 0.549))
 			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 56), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40, C_GOLD)
-			draw_string(f_reg, Vector2(cell.position.x, cell.position.y + 88), names[i]["name"], HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 19, C_MUTED)
+			draw_string(f_reg, Vector2(cell.position.x + 6, cell.position.y + 88), lvl_name(i), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 12, 17, C_MUTED)
 		else:
 			draw_pill_shape(cell, 18.0, bg)
 			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 50), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 34, Color(0.3, 0.33, 0.43))
@@ -412,7 +463,7 @@ func _draw_levels() -> void:
 			draw_arc(lc + Vector2(0, -3), 6.0, PI, TAU, 12, Color(0.34, 0.37, 0.47), 2.5)
 
 func _draw_hud() -> void:
-	var nm: String = LV.all()[level_index]["name"]
+	var nm: String = lvl_name(level_index)
 	# level pill
 	var pw := 330.0
 	var pr := Rect2(640.0 - pw * 0.5, 18.0, pw, 46.0)
@@ -443,10 +494,10 @@ func _draw_hud() -> void:
 	if intro_t > 0.0:
 		var a: float = clamp(intro_t / 0.45, 0.0, 1.0)
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.45 * a), true)
-		draw_string(f_x, Vector2(0, 330), "المستوى %d" % (level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 46, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, a))
+		draw_string(f_x, Vector2(0, 330), L("level") % (level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 44, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, a))
 		draw_string(f_x, Vector2(0, 400), nm, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 62, Color(C_CREAM.r, C_CREAM.g, C_CREAM.b, a))
 		if level_index == 0:
-			draw_string(f_reg, Vector2(0, 470), "الأزرار تحت · يمين ويسار وقفز", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, a))
+			draw_string(f_reg, Vector2(0, 470), L("hint"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, a))
 
 func _draw_controls() -> void:
 	_draw_arrow_btn(Vector2(100, 656), -1.0, anim.get("left", 0.0))
@@ -472,18 +523,18 @@ func _draw_arrow_btn(c: Vector2, dir: float, a: float) -> void:
 
 func _draw_pause() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.72), true)
-	draw_string(f_x, Vector2(0, 240), "متوقف", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 64, C_CREAM)
-	_draw_pill(Rect2(490, 300, 300, 78), "تابع", "resume", 34, true)
-	_draw_pill(Rect2(490, 396, 300, 68), "من جديد", "restart2", 28, false)
-	_draw_pill(Rect2(490, 480, 300, 68), "القائمة", "menu", 28, false)
+	draw_string(f_x, Vector2(0, 240), L("paused"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 60, C_CREAM)
+	_draw_pill(Rect2(490, 300, 300, 78), L("resume"), "resume", 32, true)
+	_draw_pill(Rect2(490, 396, 300, 68), L("restart"), "restart2", 26, false)
+	_draw_pill(Rect2(490, 480, 300, 68), L("menu"), "menu", 26, false)
 
 func _draw_finale() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.86), true)
-	draw_string(f_x, Vector2(0, 250), "خلصت", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 92, C_CREAM)
-	draw_string(f_bold, Vector2(0, 330), "الأرض كانت تكذب من البداية.", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 34, C_MUTED)
-	draw_string(f_reg, Vector2(0, 390), "مجموع المحاولات: %d" % total_deaths, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, C_GOLD)
-	_draw_pill(Rect2(470, 470, 340, 84), "من جديد", "again", 36, true)
-	_draw_pill(Rect2(510, 570, 260, 64), "القائمة", "menu", 28, false)
+	draw_string(f_x, Vector2(0, 250), L("cleared"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 84, C_CREAM)
+	draw_string(f_bold, Vector2(0, 330), L("finale_line"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 32, C_MUTED)
+	draw_string(f_reg, Vector2(0, 390), L("attempts") % total_deaths, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, C_GOLD)
+	_draw_pill(Rect2(470, 470, 340, 84), L("again"), "again", 30, true)
+	_draw_pill(Rect2(510, 570, 260, 64), L("menu"), "menu", 26, false)
 
 # ------------------------------------------------------------------ demo capture
 func _run_shots() -> void:
@@ -491,6 +542,13 @@ func _run_shots() -> void:
 	DirAccess.make_dir_recursive_absolute(shots_dir)
 	await get_tree().create_timer(1.0).timeout
 	await _cap("01_menu")
+	lang = "ar"
+	_apply_lang()
+	await get_tree().create_timer(0.35).timeout
+	await _cap("01b_menu_ar")
+	lang = "en"
+	_apply_lang()
+	await get_tree().create_timer(0.25).timeout
 	start_level(0)
 	await get_tree().create_timer(1.9).timeout
 	demo_dir = 1.0
@@ -527,6 +585,20 @@ func _run_shots() -> void:
 	await get_tree().create_timer(0.4).timeout
 	await _cap("07_levels")
 	demo_active = false
+	get_tree().quit()
+
+func _run_finale_shot() -> void:
+	demo_active = true
+	shots_dir = "/tmp/shots"
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	start_level(11)
+	await get_tree().create_timer(0.8).timeout
+	_on_cleared()
+	await get_tree().create_timer(0.6).timeout
+	await _cap("08_finale")
+	state = "pause"
+	await get_tree().create_timer(0.3).timeout
+	await _cap("09_pause")
 	get_tree().quit()
 
 func _run_bot(rng_str: String) -> void:
