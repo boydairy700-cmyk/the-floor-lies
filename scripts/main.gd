@@ -8,7 +8,7 @@ const STR = preload("res://scripts/strings.gd")
 const C_BG0 := Color(0.031, 0.039, 0.078)
 const C_BG1 := Color(0.078, 0.094, 0.165)
 const C_GOLD := Color(0.961, 0.769, 0.318)
-const C_GOLD_D := Color(0.804, 0.596, 0.196)
+var accent_D := Color(0.804, 0.596, 0.196)
 const C_CREAM := Color(1.0, 0.918, 0.761)
 const C_MINT := Color(0.243, 0.878, 0.690)
 const C_RED := Color(0.894, 0.341, 0.180)
@@ -22,6 +22,9 @@ var level_index := 0
 var total_deaths := 0
 var unlocked := 1
 var muted := false
+var colour := "amber"
+var accent := Color(1.0, 0.78, 0.28)
+const COLOURS := ["amber", "orange", "lime", "cyan", "pink"]
 var lang := "en"
 var logo: Texture2D
 var intro_t := 0.0
@@ -74,12 +77,17 @@ func _ready() -> void:
 	_load_save()
 	_apply_lang()
 	_setup_audio()
+	game.set_colour(colour)
+	accent = _colour_swatch(colour)
+	accent_D = accent.darkened(0.28)
 	state = "menu"
 	for i in 8:
 		var pl := AudioStreamPlayer.new()
 		pl.volume_db = -1.0
 		add_child(pl)
 		players.append(pl)
+	await get_tree().create_timer(0.35).timeout
+	play_sfx("ui")
 	_parse_args()
 
 func _parse_args() -> void:
@@ -181,8 +189,14 @@ func v_or(b: PackedVector2Array, i: int) -> float:
 func _setup_audio() -> void:
 	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui"]:
 		var path := "res://audio/%s.wav" % n
-		if ResourceLoader.exists(path):
-			snd[n] = load(path)
+		var st = load(path)
+		if st != null:
+			snd[n] = st
+		else:
+			push_warning("audio missing: " + path)
+	AudioServer.set_bus_mute(0, false)
+	AudioServer.set_bus_volume_db(0, 0.0)
+	print("AUDIO loaded=", snd.size(), "/14")
 
 func _apply_lang() -> void:
 	if lang == "ar":
@@ -222,7 +236,12 @@ func _load_save() -> void:
 	if typeof(d) == TYPE_DICTIONARY:
 		unlocked = clampi(int(d.get("unlocked", 1)), 1, LV.all().size())
 		muted = bool(d.get("mute", false))
+		if int(d.get("ver", 0)) < 7:
+			muted = false
 		lang = str(d.get("lang", "en"))
+		colour = str(d.get("colour", "amber"))
+		if not COLOURS.has(colour):
+			colour = "amber"
 		if lang != "ar":
 			lang = "en"
 
@@ -230,7 +249,7 @@ func _save() -> void:
 	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"unlocked": unlocked, "mute": muted, "lang": lang}))
+	f.store_string(JSON.stringify({"unlocked": unlocked, "mute": muted, "lang": lang, "colour": colour, "ver": 7}))
 
 # ------------------------------------------------------------------ flow
 func start_level(idx: int) -> void:
@@ -277,11 +296,11 @@ func _hit(pos: Vector2) -> String:
 			return "pause"
 		if _c(pos, 1180, 44, 26):
 			return "restart"
-		if _c(pos, 100, 672, 46):
+		if _c(pos, 96, 660, 60):
 			return "left"
-		if _c(pos, 196, 672, 46):
+		if _c(pos, 236, 660, 60):
 			return "right"
-		if _c(pos, 1198, 674, 54):
+		if _c(pos, 1170, 660, 74):
 			return "jump"
 		return ""
 	if state == "menu":
@@ -293,6 +312,8 @@ func _hit(pos: Vector2) -> String:
 			return "play"
 		if Rect2(510, 556, 260, 64).has_point(pos):
 			return "levels"
+		if Rect2(396, 556, 96, 64).has_point(pos):
+			return "colour"
 		return ""
 	if state == "levels":
 		if Rect2(40, 36, 56, 56).has_point(pos):
@@ -333,6 +354,15 @@ func _press_action(tgt: String) -> void:
 		"back":
 			play_sfx("ui")
 			state = "menu"
+		"colour":
+			var i := COLOURS.find(colour)
+			colour = COLOURS[(i + 1) % COLOURS.size()]
+			game.set_colour(colour)
+			accent = _colour_swatch(colour)
+			accent_D = accent.darkened(0.28)
+			_save()
+			play_sfx("ui")
+			return
 		"mute":
 			muted = not muted
 			_save()
@@ -447,10 +477,11 @@ func _draw_menu() -> void:
 	var label := L("play") if unlocked <= 1 else L("continue") % unlocked
 	_draw_pill(Rect2(400, 452, 480, 92), label, "play", 34 if lang == "en" else 38, true)
 	_draw_pill(Rect2(510, 556, 260, 64), L("levels"), "levels", 26 if lang == "en" else 30, false)
+	_draw_colour_pill()
 	# language + sound
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.6", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v0.7", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -458,23 +489,26 @@ func _draw_menu_hero() -> void:
 	draw_set_transform(Vector2(bx, by + 2.0), 0.0, Vector2(1.0, 0.3))
 	draw_circle(Vector2.ZERO, 20.0, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var sc := sin(menu_t * 2.6) * 2.0
-	draw_line(Vector2(bx - 12, by - 26), Vector2(bx - 26, by - 20 + sc), C_GOLD, 5.0)
-	draw_line(Vector2(bx - 26, by - 20 + sc), Vector2(bx - 36, by - 12 + sc * 1.5), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8), 3.5)
-	draw_pill_shape(Rect2(bx - 17, by - 52, 34, 44), 10.0, C_CREAM)
-	draw_pill_shape(Rect2(bx - 17, by - 52, 34, 9), 7.0, Color(0.98, 0.85, 0.66))
-	var blink := 1.0
-	if fmod(menu_t, 3.4) > 3.25:
-		blink = 0.15
-	draw_pill_shape(Rect2(bx - 11, by - 38, 9, 13 * blink), 4.0, Color(0.09, 0.1, 0.16))
-	draw_pill_shape(Rect2(bx + 2, by - 38, 9, 13 * blink), 4.0, Color(0.09, 0.1, 0.16))
-	if blink > 0.5:
-		draw_circle(Vector2(bx - 7, by - 33), 1.8, Color(1, 1, 1, 0.8))
-		draw_circle(Vector2(bx + 6, by - 33), 1.8, Color(1, 1, 1, 0.8))
-	draw_circle(Vector2(bx - 12, by - 24), 2.6, Color(0.95, 0.55, 0.45, 0.5))
-	draw_circle(Vector2(bx + 12, by - 24), 2.6, Color(0.95, 0.55, 0.45, 0.5))
-	draw_pill_shape(Rect2(bx - 13, by - 10, 10, 8), 3.0, Color(0.15, 0.16, 0.24))
-	draw_pill_shape(Rect2(bx + 3, by - 10, 10, 8), 3.0, Color(0.15, 0.16, 0.24))
+	var tex: Texture2D = game.char_texture("idle_0")
+	if tex:
+		draw_texture_rect(tex, Rect2(bx - 24, by - 60, 48, 58), false)
+
+func _draw_colour_pill() -> void:
+	var r := Rect2(396, 556, 96, 64)
+	var a: float = anim.get("colour", 0.0)
+	draw_pill_shape(r, 32.0, Color(1, 1, 1, 0.10 + a * 0.10))
+	draw_pill_shape(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 4)), 30.0, Color(0.07, 0.08, 0.14, 0.9))
+	var sw := _colour_swatch(colour)
+	draw_circle(r.position + r.size * 0.5, 20.0, sw)
+	draw_arc(r.position + r.size * 0.5, 20.0, 0.0, TAU, 32, Color(1, 1, 1, 0.35), 2.0)
+
+func _colour_swatch(c: String) -> Color:
+	match c:
+		"orange": return Color(1.0, 0.55, 0.16)
+		"lime": return Color(0.66, 0.88, 0.30)
+		"cyan": return Color(0.36, 0.80, 0.88)
+		"pink": return Color(1.0, 0.50, 0.62)
+	return Color(1.0, 0.78, 0.28)
 
 func _draw_lang_pill() -> void:
 	var r := Rect2(34, 34, 104, 46)
@@ -502,8 +536,8 @@ func _draw_pill(r: Rect2, label: String, id: String, fs: int, primary: bool) -> 
 	var rr := Rect2(-r.size * 0.5, r.size)
 	if primary:
 		draw_pill_shape(Rect2(rr.position + Vector2(0, 5), rr.size), r.size.y * 0.5, Color(0, 0, 0, 0.38))
-		draw_pill_shape(rr, r.size.y * 0.5, C_GOLD_D)
-		draw_pill_shape(Rect2(rr.position + Vector2(2, 2), rr.size - Vector2(4, 4)), r.size.y * 0.5 - 2.0, C_GOLD)
+		draw_pill_shape(rr, r.size.y * 0.5, accent_D)
+		draw_pill_shape(Rect2(rr.position + Vector2(2, 2), rr.size - Vector2(4, 4)), r.size.y * 0.5 - 2.0, accent)
 		draw_pill_gloss(Rect2(rr.position + Vector2(3, 3), rr.size - Vector2(6, 6)), 0.42, Color(1, 0.98, 0.88, 0.20))
 		draw_string(f_x, Vector2(-r.size.x * 0.5, 16), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, Color(0.14, 0.10, 0.03))
 	else:
@@ -557,7 +591,7 @@ func _level_cell(i: int) -> Rect2:
 
 func _draw_levels() -> void:
 	draw_string(f_x, Vector2(0, 120), L("levels"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 58, C_CREAM)
-	draw_line(Vector2(560, 146), Vector2(720, 146), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.4), 2.0)
+	draw_line(Vector2(560, 146), Vector2(720, 146), Color(accent.r, accent.g, accent.b, 0.4), 2.0)
 	# back
 	draw_circle(Vector2(68, 64), 28.0, Color(1, 1, 1, 0.06))
 	draw_arc(Vector2(68, 64), 28.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 2.0)
@@ -572,7 +606,7 @@ func _draw_levels() -> void:
 			draw_rect(Rect2(cell.position + Vector2(0, 3), cell.size), Color(0, 0, 0, 0.3), true)
 			draw_pill_shape(cell, 18.0, bg.lerp(Color(0.16, 0.19, 0.29), a))
 			draw_pill_shape(Rect2(cell.position + Vector2(1, 1), Vector2(cell.size.x - 2, 3)), 2.0, Color(0.302, 0.353, 0.549))
-			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 56), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40, C_GOLD)
+			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 56), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40, accent)
 			draw_string(f_reg, Vector2(cell.position.x + 6, cell.position.y + 88), lvl_name(i), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 12, 17, C_MUTED)
 		else:
 			draw_pill_shape(cell, 18.0, bg)
@@ -588,8 +622,8 @@ func _draw_hud() -> void:
 	var pr := Rect2(640.0 - pw * 0.5, 18.0, pw, 46.0)
 	draw_pill_shape(pr, 23.0, Color(0.05, 0.06, 0.11, 0.55))
 	draw_string(f_bold, Vector2(pr.position.x - 22.0, pr.position.y + 31), nm, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 24, C_TEXT)
-	draw_circle(Vector2(pr.end.x - 26.0, pr.position.y + 23.0), 15.0, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.16))
-	draw_string(f_x, Vector2(pr.end.x - 26.0 - 15.0, pr.position.y + 31.0), str(level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 30.0, 21, C_GOLD)
+	draw_circle(Vector2(pr.end.x - 26.0, pr.position.y + 23.0), 15.0, Color(accent.r, accent.g, accent.b, 0.16))
+	draw_string(f_x, Vector2(pr.end.x - 26.0 - 15.0, pr.position.y + 31.0), str(level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 30.0, 21, accent)
 	# deaths
 	draw_pill_shape(Rect2(28, 20, 108, 42), 21.0, Color(0.05, 0.06, 0.11, 0.55))
 	draw_circle(Vector2(52, 41), 9.0, C_CREAM)
@@ -615,26 +649,26 @@ func _draw_hud() -> void:
 	if intro_t > 0.0:
 		var a: float = clamp(intro_t / 0.45, 0.0, 1.0)
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.45 * a), true)
-		draw_string(f_x, Vector2(0, 330), L("level") % (level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 44, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, a))
+		draw_string(f_x, Vector2(0, 330), L("level") % (level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 44, Color(accent.r, accent.g, accent.b, a))
 		draw_string(f_x, Vector2(0, 400), nm, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 62, Color(C_CREAM.r, C_CREAM.g, C_CREAM.b, a))
 		if level_index == 0:
 			draw_string(f_reg, Vector2(0, 470), L("hint"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, a))
 
 func _draw_controls() -> void:
-	_draw_arrow_btn(Vector2(100, 672), -1.0, anim.get("left", 0.0))
-	_draw_arrow_btn(Vector2(196, 672), 1.0, anim.get("right", 0.0))
+	_draw_arrow_btn(Vector2(96, 660), -1.0, anim.get("left", 0.0), 60.0)
+	_draw_arrow_btn(Vector2(236, 660), 1.0, anim.get("right", 0.0), 60.0)
 	var ja: float = anim.get("jump", 0.0)
-	var c := Vector2(1198, 674)
-	draw_circle(c, 46.0, Color(1, 1, 1, 0.055 + ja * 0.10))
-	draw_arc(c, 46.0, 0.0, TAU, 48, Color(1, 1, 1, 0.16 + ja * 0.2), 2.5)
-	var g := C_TEXT if ja < 0.5 else C_GOLD
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -18), c + Vector2(-15, 3), c + Vector2(15, 3)]), g)
-	draw_rect(Rect2(c + Vector2(-5, 1), Vector2(10, 16)), g, true)
+	var c := Vector2(1170, 660)
+	draw_circle(c, 74.0, Color(1, 1, 1, 0.055 + ja * 0.10))
+	draw_arc(c, 74.0, 0.0, TAU, 56, Color(1, 1, 1, 0.18 + ja * 0.2), 3.0)
+	var g := C_TEXT if ja < 0.5 else accent
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -26), c + Vector2(-22, 4), c + Vector2(22, 4)]), g)
+	draw_rect(Rect2(c + Vector2(-7, 2), Vector2(14, 22)), g, true)
 
-func _draw_arrow_btn(c: Vector2, dir: float, a: float) -> void:
-	draw_circle(c, 40.0, Color(1, 1, 1, 0.055 + a * 0.10))
-	draw_arc(c, 40.0, 0.0, TAU, 44, Color(1, 1, 1, 0.16 + a * 0.2), 2.5)
-	var g := C_TEXT if a < 0.5 else C_GOLD
+func _draw_arrow_btn(c: Vector2, dir: float, a: float, rad: float = 40.0) -> void:
+	draw_circle(c, rad, Color(1, 1, 1, 0.055 + a * 0.10))
+	draw_arc(c, rad, 0.0, TAU, 56, Color(1, 1, 1, 0.18 + a * 0.2), 3.0)
+	var g := C_TEXT if a < 0.5 else accent
 	var pts := PackedVector2Array([
 		c + Vector2(8.0 * dir, 0),
 		c + Vector2(-7.0 * dir, -15),
@@ -653,7 +687,7 @@ func _draw_finale() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.86), true)
 	draw_string(f_x, Vector2(0, 250), L("cleared"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 84, C_CREAM)
 	draw_string(f_bold, Vector2(0, 330), L("finale_line"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 32, C_MUTED)
-	draw_string(f_reg, Vector2(0, 390), L("attempts") % total_deaths, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, C_GOLD)
+	draw_string(f_reg, Vector2(0, 390), L("attempts") % total_deaths, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, accent)
 	_draw_pill(Rect2(470, 470, 340, 84), L("again"), "again", 30, true)
 	_draw_pill(Rect2(510, 570, 260, 64), L("menu"), "menu", 26, false)
 
@@ -669,6 +703,16 @@ func _run_shots() -> void:
 	await _cap("01b_menu_ar")
 	lang = "en"
 	_apply_lang()
+	colour = "cyan"
+	game.set_colour(colour)
+	accent = _colour_swatch(colour)
+	accent_D = accent.darkened(0.28)
+	await get_tree().create_timer(0.3).timeout
+	await _cap("01c_menu_cyan")
+	colour = "amber"
+	game.set_colour(colour)
+	accent = _colour_swatch(colour)
+	accent_D = accent.darkened(0.28)
 	await get_tree().create_timer(0.25).timeout
 	start_level(0)
 	await get_tree().create_timer(1.9).timeout

@@ -258,6 +258,7 @@ func _step_player(dt: float) -> void:
 		_puff(p["pos"] + Vector2(PW * 0.5, PH), 5, Color(0.6, 0.66, 0.85, 0.5), 60.0)
 		shake = max(shake, 0.10)
 		_sfx("jump")
+		_puff(p["pos"] + Vector2(PW * 0.5, PH), 5, Color(0.62, 0.68, 0.86, 0.5), 70.0)
 	if ctl_jump == false and p["vel"].y < -260.0:
 		p["vel"].y = -260.0
 	p["vel"].y = min(MAX_FALL, p["vel"].y + GRAV * dt)
@@ -494,6 +495,11 @@ func _step_traps(dt: float) -> void:
 					tr["y_now"] = y_now2
 					tr["hz"] = [Rect2(rect3.position.x * T, y_now2, rect3.size.x * T, rect3.size.y * T)]
 			"saw":
+				if p["pos"].distance_to(tr["pos"]) < 300.0:
+					saw_t -= dt
+					if saw_t <= 0.0:
+						saw_t = 0.42
+						_sfx("slide")
 				var sp: float = tr["speed"]
 				var from: Vector2 = tr["from"] * T
 				var to: Vector2 = tr["to"] * T
@@ -1018,6 +1024,16 @@ func _draw_arrows() -> void:
 		draw_line(back - dir * 3.0, back, C_RED, 3.0)
 
 var char_tex := {}
+var saw_t := 0.0
+var char_colour := "amber"
+
+func set_colour(c: String) -> void:
+	char_colour = c
+	char_tex.clear()
+	queue_redraw()
+
+func char_texture(frame: String) -> Texture2D:
+	return _char(frame)
 
 const ANIM_FPS := {"idle": 7.0, "run": 13.0, "jump_up": 1.0, "jump_fall": 1.0, "land": 1.0}
 const ANIM_LEN := {"idle": 3, "run": 4, "jump_up": 1, "jump_fall": 1, "land": 1}
@@ -1042,7 +1058,7 @@ func _step_anim(dt: float) -> void:
 func _char(name: String) -> Texture2D:
 	if char_tex.has(name):
 		return char_tex[name]
-	var path := "res://img/char/char_%s.png" % name
+	var path := "res://img/char/%s/char_%s.png" % [char_colour, name]
 	var t: Texture2D = load(path)
 	char_tex[name] = t
 	return t
