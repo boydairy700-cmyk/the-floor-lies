@@ -296,6 +296,7 @@ func _step_player(dt: float) -> void:
 		dust_t = 0.0
 	p["dust_t"] = dust_t
 	p["land_t"] = max(0.0, float(p.get("land_t", 0.0)) - dt)
+	_step_anim(dt)
 	p["blink"] -= dt
 	if p["blink"] < -0.12:
 		p["blink"] = randf_range(1.8, 4.2)
@@ -1018,6 +1019,26 @@ func _draw_arrows() -> void:
 
 var char_tex := {}
 
+const ANIM_FPS := {"idle": 7.0, "run": 13.0, "jump_up": 1.0, "jump_fall": 1.0, "land": 1.0}
+const ANIM_LEN := {"idle": 3, "run": 4, "jump_up": 1, "jump_fall": 1, "land": 1}
+
+func _step_anim(dt: float) -> void:
+	var want := "idle"
+	if not p["ground"]:
+		want = "jump_up" if p["vel"].y < 0.0 else "jump_fall"
+	elif float(p.get("land_t", 0.0)) > 0.0:
+		want = "land"
+	elif abs(p["vel"].x) > 20.0:
+		want = "run"
+	if want != String(p.get("anim_name", "")):
+		p["anim_name"] = want
+		p["anim_t"] = 0.0
+	var at: float = float(p.get("anim_t", 0.0)) + dt
+	var fps: float = ANIM_FPS[want]
+	var n: int = ANIM_LEN[want]
+	p["anim_t"] = at
+	p["anim_frame"] = int(at * fps) % n
+
 func _char(name: String) -> Texture2D:
 	if char_tex.has(name):
 		return char_tex[name]
@@ -1045,20 +1066,13 @@ func _draw_player() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# ---- character sprite (Kenney New Platformer Pack, recoloured to the scene)
-	var spd: float = abs(p["vel"].x)
-	var frame := "idle"
-	if not p["ground"]:
-		frame = "jump"
-	elif float(p.get("land_t", 0.0)) > 0.0:
-		frame = "land"
-	elif spd > 20.0:
-		frame = "run_a" if int(p["walk"] / 2.6) % 2 == 0 else "run_b"
+	var frame := "%s_%d" % [p.get("anim_name", "idle"), int(p.get("anim_frame", 0))]
 	var ctex: Texture2D = _char(frame)
 	if ctex:
 		var dh := 48.0
 		var dw := 40.0
 		var feet: Vector2 = p["pos"] + Vector2(PW * 0.5, PH)
-		draw_set_transform(feet, p["lean"], Vector2(p["sx"] * float(p["face"]), p["sy"]))
+		draw_set_transform(feet, 0.0, Vector2(p["sx"] * float(p["face"]), p["sy"]))
 		draw_texture_rect(ctex, Rect2(-dw * 0.5, -dh, dw, dh), false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 

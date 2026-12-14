@@ -84,6 +84,9 @@ func _ready() -> void:
 
 func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a == "--animstrip":
+			_run_animstrip()
+			return
 		if a.begins_with("--shots="):
 			shots_dir = a.substr(8)
 			_run_shots()
@@ -447,7 +450,7 @@ func _draw_menu() -> void:
 	# language + sound
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.5", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v0.6", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -704,6 +707,43 @@ func _run_shots() -> void:
 	await _cap("07_levels")
 	demo_active = false
 	get_tree().quit()
+
+func _run_animstrip() -> void:
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute("/tmp/strip")
+	await get_tree().create_timer(0.8).timeout
+	start_level(0)
+	await get_tree().create_timer(0.7).timeout
+	for i in 12:
+		await _strip_cap("idle_%02d" % i)
+		await get_tree().create_timer(0.05).timeout
+	demo_dir = 1.0
+	await get_tree().create_timer(0.4).timeout
+	for i in 14:
+		await _strip_cap("run_%02d" % i)
+		await get_tree().create_timer(0.05).timeout
+	demo_dir = 1.0
+	var t0 := 0.0
+	var k := 0
+	while t0 < 7.0:
+		await get_tree().process_frame
+		t0 += get_process_delta_time()
+		if state == "play":
+			demo_dir = 1.0
+			demo_jump = fmod(t0, 0.52) < 0.06
+		k += 1
+		if k % 2 == 0:
+			await _strip_cap("jump_%03d" % int(round(t0 * 100.0)))
+		demo_jump = false
+	demo_dir = 0.0
+	get_tree().quit()
+
+func _strip_cap(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("/tmp/strip/%s.png" % name)
+	var pl = game.p
+	print("STRIP %s anim=%s frame=%d spd=%d ground=%s x=%d y=%d" % [name, String(pl.get("anim_name", "")), int(pl.get("anim_frame", 0)), int(abs(pl["vel"].x)), str(pl["ground"]), int(pl["pos"].x), int(pl["pos"].y)])
 
 func _run_finale_shot() -> void:
 	demo_active = true
