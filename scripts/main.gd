@@ -1,0 +1,560 @@
+extends Node2D
+# The Floor Lies — app shell: screens, HUD, touch controls, save, screenshots.
+
+const LV = preload("res://scripts/levels.gd")
+const Game = preload("res://scripts/game.gd")
+
+const C_BG0 := Color(0.031, 0.039, 0.078)
+const C_BG1 := Color(0.078, 0.094, 0.165)
+const C_GOLD := Color(0.961, 0.769, 0.318)
+const C_GOLD_D := Color(0.804, 0.596, 0.196)
+const C_CREAM := Color(1.0, 0.918, 0.761)
+const C_MINT := Color(0.243, 0.878, 0.690)
+const C_RED := Color(0.894, 0.341, 0.180)
+const C_TEXT := Color(0.949, 0.937, 0.902)
+const C_MUTED := Color(0.545, 0.596, 0.722)
+const C_PANEL := Color(0.086, 0.102, 0.169)
+
+var game: Node2D
+var state := "menu"
+var level_index := 0
+var total_deaths := 0
+var unlocked := 1
+var muted := false
+var intro_t := 0.0
+var press := {}          # finger index -> target id
+var anim := {}           # target id -> 0..1 press animation
+var hover := Vector2.ZERO
+var menu_t := 0.0
+var fade := 0.0
+var demo_dir := 0.0
+var demo_jump := false
+var demo_active := false
+var shots_dir := ""
+var f_reg: Font
+var f_bold: Font
+var f_x: Font
+var players: Array = []
+var snd := {}
+var vignette: Texture2D
+
+func _ready() -> void:
+	f_reg = load("res://fonts/Almarai-Regular.ttf")
+	f_bold = load("res://fonts/Almarai-Bold.ttf")
+	f_x = load("res://fonts/Almarai-ExtraBold.ttf")
+	vignette = load("res://img/vignette.png")
+	var gl := CanvasLayer.new()
+	gl.layer = -1
+	add_child(gl)
+	game = Node2D.new()
+	game.set_script(Game)
+	gl.add_child(game)
+	_load_save()
+	_setup_audio()
+	state = "menu"
+	for i in 8:
+		var pl := AudioStreamPlayer.new()
+		pl.volume_db = -6.0
+		add_child(pl)
+		players.append(pl)
+	_parse_args()
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots_dir = a.substr(8)
+			_run_shots()
+		elif a.begins_with("--bot="):
+			_run_bot(a.substr(6))
+
+func _setup_audio() -> void:
+	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui"]:
+		var path := "res://audio/%s.wav" % n
+		if ResourceLoader.exists(path):
+			snd[n] = load(path)
+
+func play_sfx(name: String) -> void:
+	if muted:
+		return
+	if not snd.has(name):
+		return
+	for pl in players:
+		if not pl.playing:
+			pl.stream = snd[name]
+			pl.play()
+			return
+
+func _load_save() -> void:
+	var f := FileAccess.open("user://save.json", FileAccess.READ)
+	if f == null:
+		return
+	var d = JSON.parse_string(f.get_as_text())
+	if typeof(d) == TYPE_DICTIONARY:
+		unlocked = int(d.get("unlocked", 1))
+		muted = bool(d.get("mute", false))
+
+func _save() -> void:
+	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({"unlocked": unlocked, "mute": muted}))
+
+# ------------------------------------------------------------------ flow
+func start_level(idx: int) -> void:
+	level_index = idx
+	game.load_level(idx, false)
+	game.controls(false, false, false)
+	state = "play"
+	intro_t = 1.6
+	press.clear()
+
+func _on_cleared() -> void:
+	total_deaths += game.deaths
+	unlocked = max(unlocked, level_index + 2)
+	_save()
+	if level_index + 1 < LV.all().size():
+		start_level(level_index + 1)
+	else:
+		state = "finale"
+		press.clear()
+
+# ------------------------------------------------------------------ input
+func _input(event: InputEvent) -> void:
+	if demo_active:
+		return
+	if event is InputEventScreenTouch:
+		var idx: int = event.index
+		if event.pressed:
+			var tgt := _hit(event.position)
+			if tgt != "":
+				press[idx] = tgt
+				_press_action(tgt)
+		else:
+			press.erase(idx)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.keycode
+		if k == KEY_ESCAPE or k == KEY_P:
+			_toggle_pause()
+		elif k == KEY_R and state == "play":
+			game.restart()
+
+func _hit(pos: Vector2) -> String:
+	if state == "play":
+		if _c(pos, 1244, 44, 30):
+			return "pause"
+		if _c(pos, 1180, 44, 26):
+			return "restart"
+		if _c(pos, 100, 656, 46):
+			return "left"
+		if _c(pos, 196, 656, 46):
+			return "right"
+		if _c(pos, 1198, 658, 54):
+			return "jump"
+		return ""
+	if state == "menu":
+		if _c(pos, 1216, 56, 34):
+			return "mute"
+		if Rect2(440, 404, 400, 96).has_point(pos):
+			return "play"
+		if Rect2(520, 524, 240, 68).has_point(pos):
+			return "levels"
+		return ""
+	if state == "levels":
+		if Rect2(40, 36, 56, 56).has_point(pos):
+			return "back"
+		for i in LV.all().size():
+			if _level_cell(i).has_point(pos):
+				if i < unlocked:
+					return "lv%d" % i
+		return ""
+	if state == "pause":
+		if Rect2(490, 300, 300, 78).has_point(pos):
+			return "resume"
+		if Rect2(490, 396, 300, 68).has_point(pos):
+			return "restart2"
+		if Rect2(490, 480, 300, 68).has_point(pos):
+			return "menu"
+		return ""
+	if state == "finale":
+		if Rect2(470, 470, 340, 84).has_point(pos):
+			return "again"
+		if Rect2(510, 570, 260, 64).has_point(pos):
+			return "menu"
+		return ""
+	return ""
+
+func _c(pos: Vector2, x: float, y: float, r: float) -> bool:
+	return pos.distance_to(Vector2(x, y)) <= r
+
+func _press_action(tgt: String) -> void:
+	anim[tgt] = 1.0
+	match tgt:
+		"play":
+			play_sfx("ui")
+			start_level(clampi(unlocked - 1, 0, LV.all().size() - 1))
+		"levels":
+			play_sfx("ui")
+			state = "levels"
+		"back":
+			play_sfx("ui")
+			state = "menu"
+		"mute":
+			muted = not muted
+			_save()
+		"pause":
+			play_sfx("ui")
+			_toggle_pause()
+		"restart":
+			play_sfx("ui")
+			game.restart()
+		"resume":
+			play_sfx("ui")
+			state = "play"
+		"restart2":
+			play_sfx("ui")
+			game.restart()
+			state = "play"
+		"menu":
+			play_sfx("ui")
+			state = "menu"
+			press.clear()
+		"again":
+			play_sfx("ui")
+			total_deaths = 0
+			start_level(0)
+		_:
+			if tgt.begins_with("lv"):
+				play_sfx("ui")
+				start_level(int(tgt.substr(2)))
+
+func _toggle_pause() -> void:
+	if state == "play":
+		state = "pause"
+	elif state == "pause":
+		state = "play"
+
+func _has(tgt: String) -> bool:
+	for k in press.keys():
+		if press[k] == tgt:
+			return true
+	return false
+
+# ------------------------------------------------------------------ update
+func _process(delta: float) -> void:
+	menu_t += delta
+	for k in anim.keys():
+		anim[k] = max(0.0, anim[k] - delta * 5.0)
+	if intro_t > 0.0:
+		intro_t = max(0.0, intro_t - delta)
+	if game and game.has_signal("level_cleared"):
+		if not game.is_connected("level_cleared", Callable(self, "_on_cleared")):
+			game.connect("level_cleared", Callable(self, "_on_cleared"))
+	if state == "play":
+		var l := _has("left") or demo_dir < -0.1
+		var r := _has("right") or demo_dir > 0.1
+		var j := _has("jump") or demo_jump
+		game.controls(l, r, j)
+		if intro_t > 0.0:
+			game.controls(false, false, false)
+	else:
+		game.controls(false, false, false)
+	game.menu_mode = state != "play" and state != "pause"
+	queue_redraw()
+
+# ------------------------------------------------------------------ draw
+func _draw() -> void:
+	if state == "play" or state == "pause":
+		_draw_hud()
+		if state == "pause":
+			_draw_pause()
+	elif state == "menu":
+		_draw_menu()
+	elif state == "levels":
+		_draw_levels()
+	elif state == "finale":
+		_draw_finale()
+	if vignette:
+		draw_texture_rect(vignette, Rect2(0, 0, 1280, 720), false, Color(1, 1, 1, 1))
+
+func _draw_menu() -> void:
+	# backdrop floor strip
+	draw_rect(Rect2(0, 600, 1280, 120), Color(0.137, 0.161, 0.271), true)
+	draw_rect(Rect2(0, 600, 1280, 4), Color(0.243, 0.290, 0.463), true)
+	var fall := fmod(menu_t, 4.2)
+	for i in 32:
+		var x := float(i) * 40.0
+		var off := 0.0
+		if i == 12 or i == 20:
+			if fall > 2.6:
+				off = pow(fall - 2.6, 2.0) * 120.0
+		if off < 200.0:
+			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 38), Color(0.157, 0.184, 0.302), true)
+			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 3), Color(0.302, 0.353, 0.549), true)
+	_draw_menu_hero()
+	# title
+	var breath: float = 1.0 + 0.012 * sin(menu_t * 1.4)
+	draw_set_transform(Vector2(640, 210), 0.0, Vector2(breath, breath))
+	draw_string(f_x, Vector2(-600, 6), "الأرض تكذب", HORIZONTAL_ALIGNMENT_CENTER, 1200.0, 128, Color(0, 0, 0, 0.35))
+	draw_string(f_x, Vector2(-600, 0), "الأرض تكذب", HORIZONTAL_ALIGNMENT_CENTER, 1200.0, 128, C_CREAM)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# rule
+	draw_line(Vector2(490, 268), Vector2(600, 268), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.5), 2.0)
+	draw_line(Vector2(680, 268), Vector2(790, 268), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.5), 2.0)
+	draw_set_transform(Vector2(640, 268), PI * 0.25, Vector2.ONE)
+	draw_rect(Rect2(-5, -5, 10, 10), C_GOLD, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_string(f_bold, Vector2(0, 322), "لعبة أفخاخ · 12 مستوى", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 30, C_MUTED)
+	# start button
+	var label := "ابدأ" if unlocked <= 1 else "تابع · المستوى %d" % unlocked
+	_draw_pill(Rect2(440, 404, 400, 96), label, "play", 44, true)
+	_draw_pill(Rect2(520, 524, 240, 68), "المستويات", "levels", 30, false)
+	# sound
+	_draw_sound(Vector2(1216, 56))
+	draw_string(f_reg, Vector2(0, 690), "v0.2", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+
+func _draw_menu_hero() -> void:
+	var bx := 150.0
+	var by := 600.0 + sin(menu_t * 2.6) * 1.5
+	draw_set_transform(Vector2(bx, by + 2.0), 0.0, Vector2(1.0, 0.3))
+	draw_circle(Vector2.ZERO, 20.0, Color(0, 0, 0, 0.35))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var sc := sin(menu_t * 2.6) * 2.0
+	draw_line(Vector2(bx - 12, by - 26), Vector2(bx - 26, by - 20 + sc), C_GOLD, 5.0)
+	draw_line(Vector2(bx - 26, by - 20 + sc), Vector2(bx - 36, by - 12 + sc * 1.5), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8), 3.5)
+	draw_pill_shape(Rect2(bx - 17, by - 52, 34, 44), 10.0, C_CREAM)
+	draw_pill_shape(Rect2(bx - 17, by - 52, 34, 9), 7.0, Color(0.98, 0.85, 0.66))
+	var blink := 1.0
+	if fmod(menu_t, 3.4) > 3.25:
+		blink = 0.15
+	draw_pill_shape(Rect2(bx - 11, by - 38, 9, 13 * blink), 4.0, Color(0.09, 0.1, 0.16))
+	draw_pill_shape(Rect2(bx + 2, by - 38, 9, 13 * blink), 4.0, Color(0.09, 0.1, 0.16))
+	if blink > 0.5:
+		draw_circle(Vector2(bx - 7, by - 33), 1.8, Color(1, 1, 1, 0.8))
+		draw_circle(Vector2(bx + 6, by - 33), 1.8, Color(1, 1, 1, 0.8))
+	draw_circle(Vector2(bx - 12, by - 24), 2.6, Color(0.95, 0.55, 0.45, 0.5))
+	draw_circle(Vector2(bx + 12, by - 24), 2.6, Color(0.95, 0.55, 0.45, 0.5))
+	draw_pill_shape(Rect2(bx - 13, by - 10, 10, 8), 3.0, Color(0.15, 0.16, 0.24))
+	draw_pill_shape(Rect2(bx + 3, by - 10, 10, 8), 3.0, Color(0.15, 0.16, 0.24))
+
+func _draw_sound(c: Vector2) -> void:
+	draw_circle(c, 30.0, Color(1, 1, 1, 0.05))
+	draw_arc(c, 30.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 2.0)
+	var col := Color(1, 1, 1, 0.7)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -5), c + Vector2(-3, -5), c + Vector2(3, -11), c + Vector2(3, 11), c + Vector2(-3, 5), c + Vector2(-9, 5)]), col)
+	if muted:
+		draw_line(c + Vector2(8, -8), c + Vector2(16, 8), C_RED, 2.5)
+	else:
+		draw_arc(c + Vector2(4, 0), 9.0, -0.9, 0.9, 12, col, 2.0)
+		draw_arc(c + Vector2(4, 0), 14.0, -0.9, 0.9, 14, Color(1, 1, 1, 0.4), 2.0)
+
+func _draw_pill(r: Rect2, label: String, id: String, fs: int, primary: bool) -> void:
+	var a: float = anim.get(id, 0.0)
+	var sc: float = 1.0 - a * 0.035
+	var c: Vector2 = r.position + r.size * 0.5
+	draw_set_transform(c, 0.0, Vector2(sc, sc))
+	var rr := Rect2(-r.size * 0.5, r.size)
+	if primary:
+		draw_pill_shape(Rect2(rr.position + Vector2(0, 5), rr.size), r.size.y * 0.5, Color(0, 0, 0, 0.38))
+		draw_pill_shape(rr, r.size.y * 0.5, C_GOLD_D)
+		draw_pill_shape(Rect2(rr.position + Vector2(2, 2), rr.size - Vector2(4, 4)), r.size.y * 0.5 - 2.0, C_GOLD)
+		draw_pill_shape(Rect2(rr.position + Vector2(26, 5), Vector2(rr.size.x - 52, rr.size.y * 0.30)), r.size.y * 0.15, Color(1, 0.96, 0.80, 0.28))
+		draw_string(f_x, Vector2(-r.size.x * 0.5, 16), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, Color(0.14, 0.10, 0.03))
+	else:
+		draw_pill_shape(rr, r.size.y * 0.5, Color(1, 1, 1, 0.13 + a * 0.10))
+		draw_pill_shape(Rect2(rr.position + Vector2(2, 2), rr.size - Vector2(4, 4)), r.size.y * 0.5 - 2.0, Color(0.07, 0.08, 0.14, 0.92))
+		draw_string(f_bold, Vector2(-r.size.x * 0.5, 11), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, C_TEXT)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func draw_pill_shape(r: Rect2, rad: float, col: Color) -> void:
+	var rr2: float = min(rad, min(r.size.x, r.size.y) * 0.5)
+	draw_rect(Rect2(r.position + Vector2(rr2, 0), Vector2(r.size.x - 2.0 * rr2, r.size.y)), col, true)
+	draw_rect(Rect2(r.position + Vector2(0, rr2), Vector2(r.size.x, r.size.y - 2.0 * rr2)), col, true)
+	draw_circle(r.position + Vector2(rr2, rr2), rr2, col)
+	draw_circle(r.position + Vector2(r.size.x - rr2, rr2), rr2, col)
+	draw_circle(r.position + Vector2(rr2, r.size.y - rr2), rr2, col)
+	draw_circle(r.position + Vector2(r.size.x - rr2, r.size.y - rr2), rr2, col)
+
+func _level_cell(i: int) -> Rect2:
+	var cols := 6
+	var w := 132.0
+	var h := 104.0
+	var gap := 22.0
+	var total := float(cols) * w + float(cols - 1) * gap
+	var x0 := (1280.0 - total) * 0.5
+	var row := int(i / cols)
+	var col := i % cols
+	return Rect2(x0 + float(col) * (w + gap), 190.0 + float(row) * (h + gap), w, h)
+
+func _draw_levels() -> void:
+	draw_string(f_x, Vector2(0, 120), "المستويات", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 62, C_CREAM)
+	draw_line(Vector2(560, 146), Vector2(720, 146), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.4), 2.0)
+	# back
+	draw_circle(Vector2(68, 64), 28.0, Color(1, 1, 1, 0.06))
+	draw_arc(Vector2(68, 64), 28.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 2.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(76, 50), Vector2(76, 78), Vector2(58, 64)]), C_TEXT)
+	var names: Array = LV.all()
+	for i in names.size():
+		var cell := _level_cell(i)
+		var open: bool = i < unlocked
+		var a: float = anim.get("lv%d" % i, 0.0)
+		var bg: Color = Color(0.106, 0.125, 0.204) if open else Color(0.086, 0.098, 0.153)
+		if open:
+			draw_rect(Rect2(cell.position + Vector2(0, 3), cell.size), Color(0, 0, 0, 0.3), true)
+			draw_pill_shape(cell, 18.0, bg.lerp(Color(0.16, 0.19, 0.29), a))
+			draw_pill_shape(Rect2(cell.position + Vector2(1, 1), Vector2(cell.size.x - 2, 3)), 2.0, Color(0.302, 0.353, 0.549))
+			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 56), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40, C_GOLD)
+			draw_string(f_reg, Vector2(cell.position.x, cell.position.y + 88), names[i]["name"], HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 19, C_MUTED)
+		else:
+			draw_pill_shape(cell, 18.0, bg)
+			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 50), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 34, Color(0.3, 0.33, 0.43))
+			var lc: Vector2 = cell.position + Vector2(cell.size.x * 0.5, cell.size.y - 26.0)
+			draw_rect(Rect2(lc + Vector2(-7, -2), Vector2(14, 12)), Color(0.34, 0.37, 0.47), true)
+			draw_arc(lc + Vector2(0, -3), 6.0, PI, TAU, 12, Color(0.34, 0.37, 0.47), 2.5)
+
+func _draw_hud() -> void:
+	var nm: String = LV.all()[level_index]["name"]
+	# level pill
+	var pw := 330.0
+	var pr := Rect2(640.0 - pw * 0.5, 18.0, pw, 46.0)
+	draw_pill_shape(pr, 23.0, Color(0.05, 0.06, 0.11, 0.55))
+	draw_string(f_bold, Vector2(pr.position.x - 22.0, pr.position.y + 31), nm, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 24, C_TEXT)
+	draw_circle(Vector2(pr.end.x - 26.0, pr.position.y + 23.0), 15.0, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.16))
+	draw_string(f_x, Vector2(pr.end.x - 26.0 - 15.0, pr.position.y + 31.0), str(level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 30.0, 21, C_GOLD)
+	# deaths
+	draw_pill_shape(Rect2(28, 20, 108, 42), 21.0, Color(0.05, 0.06, 0.11, 0.55))
+	draw_circle(Vector2(52, 41), 9.0, C_CREAM)
+	draw_circle(Vector2(49, 39), 2.0, Color(0.1, 0.1, 0.16))
+	draw_circle(Vector2(55, 39), 2.0, Color(0.1, 0.1, 0.16))
+	draw_string(f_bold, Vector2(66, 51), str(game.deaths), HORIZONTAL_ALIGNMENT_LEFT, 60.0, 24, C_TEXT)
+	# pause
+	var pa: float = anim.get("pause", 0.0)
+	draw_circle(Vector2(1244, 44), 26.0, Color(1, 1, 1, 0.06 + pa * 0.08))
+	draw_arc(Vector2(1244, 44), 26.0, 0.0, TAU, 40, Color(1, 1, 1, 0.16), 2.0)
+	draw_rect(Rect2(1237, 34, 5, 20), C_TEXT, true)
+	draw_rect(Rect2(1246, 34, 5, 20), C_TEXT, true)
+	# restart
+	var ra: float = anim.get("restart", 0.0)
+	draw_circle(Vector2(1180, 44), 22.0, Color(1, 1, 1, 0.05 + ra * 0.08))
+	draw_arc(Vector2(1180, 44), 22.0, 0.0, TAU, 36, Color(1, 1, 1, 0.14), 2.0)
+	draw_arc(Vector2(1180, 44), 9.0, -2.4, 2.2, 18, C_TEXT, 2.6)
+	draw_colored_polygon(PackedVector2Array([Vector2(1180, 31), Vector2(1174, 40), Vector2(1186, 40)]), C_TEXT)
+	_draw_controls()
+	# intro card
+	if intro_t > 0.0:
+		var a: float = clamp(intro_t / 0.45, 0.0, 1.0)
+		draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.45 * a), true)
+		draw_string(f_x, Vector2(0, 330), "المستوى %d" % (level_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 46, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, a))
+		draw_string(f_x, Vector2(0, 400), nm, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 62, Color(C_CREAM.r, C_CREAM.g, C_CREAM.b, a))
+		if level_index == 0:
+			draw_string(f_reg, Vector2(0, 470), "الأزرار تحت · يمين ويسار وقفز", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, a))
+
+func _draw_controls() -> void:
+	_draw_arrow_btn(Vector2(100, 656), -1.0, anim.get("left", 0.0))
+	_draw_arrow_btn(Vector2(196, 656), 1.0, anim.get("right", 0.0))
+	var ja: float = anim.get("jump", 0.0)
+	var c := Vector2(1198, 658)
+	draw_circle(c, 46.0, Color(1, 1, 1, 0.055 + ja * 0.10))
+	draw_arc(c, 46.0, 0.0, TAU, 48, Color(1, 1, 1, 0.16 + ja * 0.2), 2.5)
+	var g := C_TEXT if ja < 0.5 else C_GOLD
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -18), c + Vector2(-15, 3), c + Vector2(15, 3)]), g)
+	draw_rect(Rect2(c + Vector2(-5, 1), Vector2(10, 16)), g, true)
+
+func _draw_arrow_btn(c: Vector2, dir: float, a: float) -> void:
+	draw_circle(c, 40.0, Color(1, 1, 1, 0.055 + a * 0.10))
+	draw_arc(c, 40.0, 0.0, TAU, 44, Color(1, 1, 1, 0.16 + a * 0.2), 2.5)
+	var g := C_TEXT if a < 0.5 else C_GOLD
+	var pts := PackedVector2Array([
+		c + Vector2(8.0 * dir, 0),
+		c + Vector2(-7.0 * dir, -15),
+		c + Vector2(-7.0 * dir, 15),
+	])
+	draw_colored_polygon(pts, g)
+
+func _draw_pause() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.72), true)
+	draw_string(f_x, Vector2(0, 240), "متوقف", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 64, C_CREAM)
+	_draw_pill(Rect2(490, 300, 300, 78), "تابع", "resume", 34, true)
+	_draw_pill(Rect2(490, 396, 300, 68), "من جديد", "restart2", 28, false)
+	_draw_pill(Rect2(490, 480, 300, 68), "القائمة", "menu", 28, false)
+
+func _draw_finale() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.86), true)
+	draw_string(f_x, Vector2(0, 250), "خلصت", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 92, C_CREAM)
+	draw_string(f_bold, Vector2(0, 330), "الأرض كانت تكذب من البداية.", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 34, C_MUTED)
+	draw_string(f_reg, Vector2(0, 390), "مجموع المحاولات: %d" % total_deaths, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, C_GOLD)
+	_draw_pill(Rect2(470, 470, 340, 84), "من جديد", "again", 36, true)
+	_draw_pill(Rect2(510, 570, 260, 64), "القائمة", "menu", 28, false)
+
+# ------------------------------------------------------------------ demo capture
+func _run_shots() -> void:
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	await get_tree().create_timer(1.0).timeout
+	await _cap("01_menu")
+	start_level(0)
+	await get_tree().create_timer(1.9).timeout
+	demo_dir = 1.0
+	await get_tree().create_timer(0.85).timeout
+	await _cap("02_level1")
+	demo_jump = true
+	await get_tree().create_timer(0.22).timeout
+	demo_jump = false
+	await get_tree().create_timer(0.18).timeout
+	await _cap("03_level1_jump")
+	demo_dir = 0.0
+	start_level(3)
+	await get_tree().create_timer(1.75).timeout
+	demo_dir = 1.0
+	await get_tree().create_timer(1.05).timeout
+	demo_dir = 0.0
+	await get_tree().create_timer(0.55).timeout
+	await _cap("04_spikes_up")
+	start_level(6)
+	await get_tree().create_timer(1.75).timeout
+	demo_dir = 1.0
+	await get_tree().create_timer(1.0).timeout
+	demo_dir = 0.0
+	await get_tree().create_timer(0.15).timeout
+	await _cap("05_saw")
+	start_level(8)
+	await get_tree().create_timer(1.75).timeout
+	demo_dir = 1.0
+	await get_tree().create_timer(1.9).timeout
+	demo_dir = 0.0
+	await get_tree().create_timer(0.1).timeout
+	await _cap("06_arrows")
+	state = "levels"
+	await get_tree().create_timer(0.4).timeout
+	await _cap("07_levels")
+	demo_active = false
+	get_tree().quit()
+
+func _run_bot(rng_str: String) -> void:
+	var parts := rng_str.split("-")
+	var a := int(parts[0])
+	var b := int(parts[1])
+	demo_active = true
+	await get_tree().create_timer(0.2).timeout
+	for i in range(a, b + 1):
+		start_level(i)
+		var t0 := 0.0
+		var cleared := false
+		while t0 < 9.0:
+			await get_tree().process_frame
+			t0 += get_process_delta_time()
+			if state == "play":
+				demo_dir = 1.0
+				demo_jump = fmod(t0, 0.52) < 0.06
+			if level_index != i:
+				cleared = true
+				break
+		demo_jump = false
+		print("BOT level=%d cleared=%s deaths=%d t=%.1f" % [i, str(cleared), game.deaths, t0])
+	get_tree().quit()
+
+func _cap(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var p := "%s/%s.png" % [shots_dir, name]
+	img.save_png(p)
+	print("cap ", p)

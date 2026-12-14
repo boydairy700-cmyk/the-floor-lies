@@ -1,0 +1,1085 @@
+extends Node2D
+# The Floor Lies — level runner: tiles, traps, player, effects.
+
+const LV = preload("res://scripts/levels.gd")
+
+const T := 40.0
+const PW := 28.0
+const PH := 36.0
+
+const GRAV := 2050.0
+const SPEED := 268.0
+const ACCEL := 2700.0
+const FRIC := 3400.0
+const JUMP_V := -700.0
+const MAX_FALL := 1050.0
+const COYOTE := 0.09
+const BUFFER := 0.12
+
+# palette
+const C_BG0 := Color(0.031, 0.039, 0.078)
+const C_BG1 := Color(0.078, 0.094, 0.165)
+const C_FAR := Color(0.098, 0.118, 0.196)
+const C_TILE := Color(0.137, 0.161, 0.271)
+const C_TILE2 := Color(0.157, 0.184, 0.302)
+const C_LIP := Color(0.243, 0.290, 0.463)
+const C_LIP2 := Color(0.302, 0.353, 0.549)
+const C_DARK := Color(0.055, 0.067, 0.114)
+const C_GOLD := Color(0.961, 0.769, 0.318)
+const C_CREAM := Color(1.0, 0.918, 0.761)
+const C_MINT := Color(0.243, 0.878, 0.690)
+const C_RED := Color(0.894, 0.341, 0.180)
+const C_SPIKE := Color(0.812, 0.329, 0.404)
+const C_SPIKE2 := Color(1.0, 0.706, 0.643)
+const C_TEXT := Color(0.949, 0.937, 0.902)
+
+signal level_cleared
+
+var level_index := 0
+var data: Dictionary = {}
+var tiles: Dictionary = {}
+var traps: Array = []
+var parts: Array = []
+var arrows: Array = []
+var door: Rect2 = Rect2()
+var door_home: Rect2 = Rect2()
+var door_vel := Vector2.ZERO
+var menu_mode := false
+var door_alpha := 1.0
+var door_scale := 1.0
+
+var p: Dictionary = {}
+var state := "play" # play | dead | won
+var state_t := 0.0
+var deaths := 0
+var shake := 0.0
+var flash := 0.0
+var flash_col := Color(1, 1, 1)
+var freeze := 0.0
+var t := 0.0
+var dust := []
+var props: Array = []
+var taunt_t := 0.0
+
+var ctl_left := false
+var ctl_right := false
+var ctl_jump := false
+var prev_jump := false
+var ctl_prev_left := false
+var ctl_prev_right := false
+
+var f_reg: Font
+var f_bold: Font
+var f_x: Font
+
+func _ready() -> void:
+	f_reg = load("res://fonts/Almarai-Regular.ttf")
+	f_bold = load("res://fonts/Almarai-Bold.ttf")
+	f_x = load("res://fonts/Almarai-ExtraBold.ttf")
+	for i in 26:
+		dust.append({
+			"pos": Vector2(randf() * 1280.0, randf() * 720.0),
+			"v": Vector2(randf_range(-8.0, 8.0), randf_range(-16.0, -4.0)),
+			"s": randf_range(0.6, 2.0),
+			"a": randf_range(0.05, 0.22),
+		})
+	z_index = 0
+
+func controls(left: bool, right: bool, jump: bool) -> void:
+	ctl_left = left
+	ctl_right = right
+	ctl_jump = jump
+
+func load_level(idx: int, keep_deaths := true) -> void:
+	level_index = idx
+	data = LV.all()[idx]
+	tiles.clear()
+	traps.clear()
+	parts.clear()
+	arrows.clear()
+	door = Rect2(data["door"].position * T, data["door"].size * T)
+	door_home = door
+	door_vel = Vector2.ZERO
+	door_alpha = 1.0
+	door_scale = 1.0
+	state = "play"
+	state_t = 0.0
+	shake = 0.0
+	flash = 0.0
+	freeze = 0.0
+	taunt_t = 0.0
+	if not keep_deaths:
+		deaths = 0
+	for r in data["solid"]:
+		_add_tiles(r, "solid")
+	for r in data["crumble"]:
+		_add_tiles(r, "crumble")
+	for r in data["vanish"]:
+		_add_tiles(r, "vanish")
+	for s in data["spikes"]:
+		_add_tiles(s["rect"], "spike")
+	for tr in data["traps"]:
+		var nt: Dictionary = tr.duplicate(true)
+		nt["fired"] = false
+		nt["warn_t"] = 0.0
+		nt["k"] = 0.0
+		nt["state"] = "idle"
+		nt["hz"] = []
+		nt["timer"] = 0.0
+		nt["rot"] = 0.0
+		if nt["type"] == "saw":
+			nt["dir"] = 1.0
+		if nt["type"] == "saw":
+			var nfrom: Vector2 = nt["from"]
+			nt["pos"] = nfrom * T
+		if nt["type"] == "arrow":
+			nt["timer"] = float(nt["first"])
+		traps.append(nt)
+	var sp: Vector2i = data["spawn"]
+	p = {
+		"pos": Vector2(sp.x * T + (T - PW) * 0.5, sp.y * T + (T - PH)),
+		"vel": Vector2.ZERO,
+		"ground": false,
+		"coyote": 0.0,
+		"buffer": 0.0,
+		"face": 1.0,
+		"walk": 0.0,
+		"sx": 1.0,
+		"sy": 1.0,
+		"lean": 0.0,
+		"blink": 2.0,
+		"trail": [],
+		"air": 0.0,
+	}
+	_build_props()
+	prev_jump = ctl_jump
+	ctl_prev_left = ctl_left
+	ctl_prev_right = ctl_right
+	queue_redraw()
+
+func _add_tiles(r: Rect2, kind: String) -> void:
+	for y in range(int(r.position.y), int(r.position.y + r.size.y)):
+		for x in range(int(r.position.x), int(r.position.x + r.size.x)):
+			var k := Vector2i(x, y)
+			if not tiles.has(k):
+				tiles[k] = {
+					"kind": kind,
+					"solid": kind == "solid" or kind == "crumble" or kind == "vanish",
+					"st": 0.0,
+					"off": Vector2.ZERO,
+					"vy": 0.0,
+					"a": 1.0,
+					"seed": randf() * 6.283,
+				}
+
+func restart() -> void:
+	load_level(level_index)
+
+# ------------------------------------------------------------------ update
+func _process(delta: float) -> void:
+	t += delta
+	for d in dust:
+		d["pos"] += d["v"] * delta
+		if d["pos"].y < -10:
+			d["pos"] = Vector2(randf() * 1280.0, 740.0)
+		if d["pos"].x < -10:
+			d["pos"].x = 1290.0
+		elif d["pos"].x > 1290:
+			d["pos"].x = -10.0
+	if p.is_empty() or menu_mode:
+		queue_redraw()
+		return
+	if freeze > 0.0:
+		freeze -= delta
+		shake = max(0.0, shake - delta * 2.0)
+		queue_redraw()
+		return
+	if taunt_t > 0.0:
+		taunt_t -= delta
+	match state:
+		"play":
+			_step_player(delta)
+			_step_traps(delta)
+			_step_arrows(delta)
+			_check_hit()
+		"dead":
+			state_t += delta
+			if state_t > 0.62:
+				load_level(level_index)
+		"won":
+			state_t += delta
+			p["sx"] = lerp(p["sx"], 0.6, delta * 8.0)
+			p["sy"] = lerp(p["sy"], 0.6, delta * 8.0)
+			door_scale = lerp(door_scale, 1.18, delta * 6.0)
+			if state_t > 0.55:
+				state = "done"
+				emit_signal("level_cleared")
+	_step_particles(delta)
+	shake = max(0.0, shake - delta * 2.6)
+	flash = max(0.0, flash - delta * 3.4)
+	position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake * 16.0
+	queue_redraw()
+
+func _step_player(dt: float) -> void:
+	var dir := 0.0
+	if ctl_left:
+		dir -= 1.0
+	if ctl_right:
+		dir += 1.0
+	if dir != 0.0:
+		p["vel"].x = move_toward(p["vel"].x, dir * SPEED, ACCEL * dt)
+		p["face"] = dir
+		p["walk"] += dt * 13.0
+	else:
+		p["vel"].x = move_toward(p["vel"].x, 0.0, FRIC * dt)
+		p["walk"] = lerp(p["walk"], 0.0, dt * 6.0)
+	var jump_edge := ctl_jump and not prev_jump
+	if jump_edge:
+		p["buffer"] = BUFFER
+	p["buffer"] = max(0.0, p["buffer"] - dt)
+	if p["ground"]:
+		p["coyote"] = COYOTE
+		p["air"] = 0.0
+	else:
+		p["coyote"] = max(0.0, p["coyote"] - dt)
+		p["air"] += dt
+	if p["buffer"] > 0.0 and p["coyote"] > 0.0:
+		p["vel"].y = JUMP_V
+		p["buffer"] = 0.0
+		p["coyote"] = 0.0
+		p["ground"] = false
+		p["sx"] = 0.78
+		p["sy"] = 1.24
+		_puff(p["pos"] + Vector2(PW * 0.5, PH), 5, Color(0.6, 0.66, 0.85, 0.5), 60.0)
+		shake = max(shake, 0.10)
+		_sfx("jump")
+	if ctl_jump == false and p["vel"].y < -260.0:
+		p["vel"].y = -260.0
+	p["vel"].y = min(MAX_FALL, p["vel"].y + GRAV * dt)
+
+	var was_ground: bool = p["ground"]
+	# horizontal
+	p["pos"].x += p["vel"].x * dt
+	_resolve_axis(true)
+	# vertical
+	p["pos"].y += p["vel"].y * dt
+	var landed := _resolve_axis(false)
+	p["ground"] = landed
+	if landed and not was_ground:
+		var impact: float = clamp(-p["vel"].y / 900.0, 0.0, 1.0) if false else clamp(abs(p["vel"].y) / 900.0, 0.0, 1.0)
+		p["sx"] = 1.0 + 0.30 * impact
+		p["sy"] = 1.0 - 0.26 * impact
+		if impact > 0.25:
+			_puff(p["pos"] + Vector2(PW * 0.5, PH), int(4 + 6 * impact), Color(0.62, 0.68, 0.86, 0.45), 90.0)
+			shake = max(shake, 0.12 * impact)
+			_sfx("land")
+	if landed:
+		p["vel"].y = min(p["vel"].y, 0.0)
+	# clamp inside the world horizontally
+	p["pos"].x = clamp(p["pos"].x, 0.0, 1280.0 - PW)
+	p["sx"] = lerp(p["sx"], 1.0, dt * 11.0)
+	p["sy"] = lerp(p["sy"], 1.0, dt * 11.0)
+	p["lean"] = lerp(p["lean"], clamp(p["vel"].x / SPEED, -1.0, 1.0) * 0.13, dt * 9.0)
+	p["blink"] -= dt
+	if p["blink"] < -0.12:
+		p["blink"] = randf_range(1.8, 4.2)
+	var trail: Array = p["trail"]
+	if p["vel"].length() > 190.0:
+		trail.push_front({"pos": p["pos"], "life": 0.22})
+	if trail.size() > 7:
+		trail.resize(7)
+	for tr in trail:
+		tr["life"] -= dt
+	while trail.size() > 0 and trail[trail.size() - 1]["life"] <= 0.0:
+		trail.pop_back()
+	prev_jump = ctl_jump
+	if p["pos"].y > 18.0 * T + 80.0:
+		_die("fall")
+
+func _resolve_axis(horizontal: bool) -> bool:
+	var r := Rect2(p["pos"], Vector2(PW, PH))
+	var hit := false
+	var grounded := false
+	for k in _near_tiles(r):
+		var tl: Dictionary = tiles[k]
+		if not tl["solid"]:
+			continue
+		var tr := Rect2(Vector2(k.x * T, k.y * T) + tl["off"], Vector2(T, T))
+		if not r.intersects(tr):
+			continue
+		hit = true
+		if horizontal:
+			if p["vel"].x > 0.0:
+				p["pos"].x = tr.position.x - PW - 0.01
+			elif p["vel"].x < 0.0:
+				p["pos"].x = tr.end.x + 0.01
+			p["vel"].x = 0.0
+			r = Rect2(p["pos"], Vector2(PW, PH))
+		else:
+			if p["vel"].y > 0.0:
+				p["pos"].y = tr.position.y - PH - 0.01
+				grounded = true
+				_touch_tile(k)
+			elif p["vel"].y < 0.0:
+				p["pos"].y = tr.end.y + 0.01
+			p["vel"].y = 0.0
+			r = Rect2(p["pos"], Vector2(PW, PH))
+	return grounded if not horizontal else hit
+
+func _near_tiles(r: Rect2) -> Array:
+	var out: Array = []
+	var x0 := int(floor(r.position.x / T))
+	var x1 := int(floor((r.end.x - 0.01) / T))
+	var y0 := int(floor(r.position.y / T))
+	var y1 := int(floor((r.end.y - 0.01) / T))
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var k := Vector2i(x, y)
+			if tiles.has(k):
+				out.append(k)
+	return out
+
+func _touch_tile(k: Vector2i) -> void:
+	var tl: Dictionary = tiles[k]
+	if tl["kind"] == "crumble" and tl["st"] == 0.0:
+		tl["st"] = 0.001
+		_sfx("crack")
+	elif tl["kind"] == "vanish" and tl["st"] == 0.0:
+		tl["st"] = 0.001
+
+func _step_tiles(dt: float) -> void:
+	for k in tiles.keys():
+		var tl: Dictionary = tiles[k]
+		match tl["kind"]:
+			"crumble":
+				if tl["st"] > 0.0:
+					tl["st"] += dt
+					if tl["st"] > 0.38:
+						tl["solid"] = false
+						tl["vy"] += 1900.0 * dt
+						tl["off"].y += tl["vy"] * dt
+						tl["a"] = max(0.0, tl["a"] - dt * 0.8)
+			"vanish":
+				if tl["st"] > 0.0:
+					tl["st"] += dt
+					if tl["st"] > 0.62:
+						tl["solid"] = false
+						tl["a"] = max(0.0, tl["a"] - dt * 4.0)
+						tl["off"].y += dt * 30.0
+
+func _step_traps(dt: float) -> void:
+	_step_tiles(dt)
+	var px: float = p["pos"].x + PW * 0.5
+	var py: float = p["pos"].y + PH * 0.5
+	for tr in traps:
+		tr["hz"] = []
+		match tr["type"]:
+			"spike_up":
+				var rect: Rect2 = tr["rect"]
+				if not tr["fired"] and px > tr["trigger_x"] * T:
+					tr["fired"] = true
+					tr["warn_t"] = tr["warn"]
+					tr["state"] = "warn"
+					_sfx("warn")
+				if tr["fired"]:
+					if tr["state"] == "warn":
+						tr["warn_t"] -= dt
+						if tr["warn_t"] <= 0.0:
+							tr["state"] = "up"
+							tr["k"] = 0.0
+							shake = max(shake, 0.35)
+							_sfx("spike")
+							_puff(Vector2(rect.position.x * T, rect.position.y * T), 8, Color(0.85, 0.4, 0.45, 0.5), 140.0)
+					elif tr["state"] == "up":
+						tr["k"] = min(1.0, tr["k"] + dt * 11.0)
+						tr["timer"] += dt
+						if tr["k"] >= 1.0 and tr["timer"] > tr["hold"]:
+							tr["state"] = "down"
+					elif tr["state"] == "down":
+						tr["k"] = max(0.0, tr["k"] - dt * 5.0)
+						if tr["k"] <= 0.0:
+							tr["state"] = "idle"
+							tr["fired"] = false
+					var h: float = tr["k"] * T
+					if h > 4.0:
+						tr["hz"] = [Rect2(rect.position.x * T + 6.0, (rect.position.y + 1) * T - h, rect.size.x * T - 12.0, h)]
+			"spike_down":
+				var rect2: Rect2 = tr["rect"]
+				if not tr["fired"] and px > tr["trigger_x"] * T:
+					tr["fired"] = true
+					tr["warn_t"] = tr["warn"]
+					tr["state"] = "warn"
+					_sfx("warn")
+				if tr["fired"]:
+					var top: float = rect2.position.y * T
+					if tr["state"] == "warn":
+						tr["warn_t"] -= dt
+						tr["k"] = 0.0
+						if tr["warn_t"] <= 0.0:
+							tr["state"] = "fall"
+							_sfx("spike")
+					elif tr["state"] == "fall":
+						tr["k"] = min(1.0, tr["k"] + dt * 7.5)
+						shake = max(shake, 0.2)
+						if tr["k"] >= 1.0:
+							tr["state"] = "hold"
+							tr["timer"] = 0.0
+							shake = max(shake, 0.45)
+							_sfx("slam")
+					elif tr["state"] == "hold":
+						tr["timer"] += dt
+						if tr["timer"] > tr["hold"]:
+							tr["state"] = "rise"
+					elif tr["state"] == "rise":
+						tr["k"] = max(0.0, tr["k"] - dt * 3.0)
+						if tr["k"] <= 0.0:
+							tr["state"] = "idle"
+							tr["fired"] = false
+					var y_end: float = tr["fall_to"] * T
+					var y_now: float = lerp(top, y_end, tr["k"])
+					tr["y_now"] = y_now
+					tr["hz"] = [Rect2(rect2.position.x * T + 6.0, y_now, rect2.size.x * T - 12.0, rect2.size.y * T)]
+			"crush":
+				var rect3: Rect2 = tr["rect"]
+				if not tr["fired"] and px > tr["trigger_x"] * T:
+					tr["fired"] = true
+					tr["warn_t"] = tr["warn"]
+					tr["state"] = "warn"
+					_sfx("warn")
+				if tr["fired"]:
+					var top2: float = rect3.position.y * T
+					if tr["state"] == "warn":
+						tr["warn_t"] -= dt
+						tr["k"] = 0.0
+						if tr["warn_t"] <= 0.0:
+							tr["state"] = "fall"
+					elif tr["state"] == "fall":
+						tr["k"] = min(1.0, tr["k"] + dt * 6.0)
+						if tr["k"] >= 1.0:
+							tr["state"] = "hold"
+							tr["timer"] = 0.0
+							shake = max(shake, 0.7)
+							flash = max(flash, 0.25)
+							flash_col = Color(1.0, 0.75, 0.6)
+							_sfx("slam")
+							_puff(Vector2(rect3.position.x * T, tr["drop_to"] * T), 14, Color(0.7, 0.6, 0.5, 0.5), 220.0)
+					elif tr["state"] == "hold":
+						tr["timer"] += dt
+						if tr["timer"] > tr["hold"]:
+							tr["state"] = "rise"
+					elif tr["state"] == "rise":
+						tr["k"] = max(0.0, tr["k"] - dt * 2.2)
+						if tr["k"] <= 0.0:
+							tr["state"] = "idle"
+							tr["fired"] = false
+					var y_end2: float = tr["drop_to"] * T - rect3.size.y * T
+					var y_now2: float = lerp(top2, y_end2, tr["k"])
+					tr["y_now"] = y_now2
+					tr["hz"] = [Rect2(rect3.position.x * T, y_now2, rect3.size.x * T, rect3.size.y * T)]
+			"saw":
+				var sp: float = tr["speed"]
+				var from: Vector2 = tr["from"] * T
+				var to: Vector2 = tr["to"] * T
+				var pos: Vector2 = tr["pos"]
+				var span := from.distance_to(to)
+				pos += (to - from).normalized() * sp * dt * tr["dir"]
+				if pos.distance_to(from) > span:
+					pos = to
+					tr["dir"] = -1.0
+				elif pos.distance_to(to) > span:
+					pos = from
+					tr["dir"] = 1.0
+				tr["pos"] = pos
+				tr["rot"] += dt * 9.0 * tr["dir"]
+				var r: float = tr["r"]
+				tr["hz"] = [Rect2(pos - Vector2(r, r) * 0.82, Vector2(r, r) * 1.64)]
+				if int(t * 20.0) % 4 == 0:
+					_puff(pos + Vector2(0, r * 0.7), 1, Color(0.75, 0.6, 0.4, 0.35), 40.0)
+			"arrow":
+				if not tr["fired"] and px > tr["trigger_x"] * T:
+					tr["fired"] = true
+				if tr["fired"]:
+					tr["timer"] -= dt
+					if tr["timer"] <= 0.0:
+						tr["timer"] = tr["interval"]
+						var af: Vector2 = tr["from"]
+						var ad: Vector2 = tr["dir"]
+						arrows.append({
+							"pos": af * T,
+							"vel": ad * float(tr["speed"]),
+							"life": 3.0,
+						})
+						_sfx("shoot")
+			"slide":
+				var rect4: Rect2 = tr["rect"]
+				if not tr["fired"] and px > tr["trigger_x"] * T:
+					tr["fired"] = true
+					tr["state"] = "slide"
+					tr["timer"] = 0.0
+					_sfx("slide")
+				if tr["state"] == "slide":
+					tr["timer"] += dt
+					var k: float = clamp(tr["timer"] / tr["dur"], 0.0, 1.0)
+					var dx: float = tr["dx"] * T * k
+					for y in range(int(rect4.position.y), int(rect4.position.y + rect4.size.y)):
+						for x in range(int(rect4.position.x), int(rect4.position.x + rect4.size.x)):
+							var kk := Vector2i(x, y)
+							if tiles.has(kk):
+								tiles[kk]["off"].x = dx
+								if k >= 1.0:
+									tiles[kk]["solid"] = false
+									tiles[kk]["kind"] = "crumble"
+									tiles[kk]["st"] = 0.3
+			"door_run":
+				if not tr["fired"] and px > tr["trigger_x"] * T:
+					tr["fired"] = true
+					var offv: Vector2 = tr["offset"]
+					door_vel = offv.normalized() * float(tr["speed"])
+					_sfx("doorrun")
+				if tr["fired"] and door_vel.length() > 1.0:
+					var step: Vector2 = door_vel * dt
+					var offv2: Vector2 = tr["offset"]
+					if door.position.distance_to(door_home.position + offv2 * T) < step.length() + 2.0:
+						door.position = door_home.position + offv2 * T
+						door_vel = Vector2.ZERO
+					else:
+						door.position += step
+			"door_swap":
+				if not tr["fired"] and px > door.position.x - tr["trigger_near"] * T:
+					tr["fired"] = true
+					_puff(door.position + door.size * 0.5, 16, Color(0.25, 0.9, 0.7, 0.5), 200.0)
+					door_alpha = 0.0
+					var tov: Vector2 = tr["to"]
+					door.position = tov * T
+					_sfx("swap")
+					shake = max(shake, 0.3)
+			"fake_door":
+				var rect5: Rect2 = tr["rect"]
+				var fpos := Vector2(rect5.position.x * T, rect5.position.y * T)
+				if not tr["fired"] and px > tr["trigger_x"] * T:
+					tr["fired"] = true
+					tr["state"] = "open"
+					_puff(fpos + Vector2(T * 0.5, T), 18, Color(0.25, 0.9, 0.7, 0.5), 220.0)
+					_sfx("fake")
+					shake = max(shake, 0.4)
+					_add_float_text("مو هذا", fpos + Vector2(T * 0.5, -10.0), C_MINT)
+				if tr["state"] == "open":
+					tr["k"] = min(1.0, tr["k"] + dt * 3.0)
+					var h2: float = tr["k"] * T * 0.85
+					if h2 > 6.0:
+						tr["hz"] = [Rect2(fpos.x + 6.0, fpos.y + 2.0 * T - h2, T - 12.0, h2)]
+	# door glow pulse
+	door_alpha = min(1.0, door_alpha + dt * 2.5)
+	door_scale = lerp(door_scale, 1.0, dt * 6.0)
+
+func _step_arrows(dt: float) -> void:
+	var keep: Array = []
+	for a in arrows:
+		a["pos"] += a["vel"] * dt
+		a["life"] -= dt
+		var alive: bool = a["life"] > 0.0 and a["pos"].x > -60.0 and a["pos"].x < 1340.0
+		if alive:
+			keep.append(a)
+	arrows = keep
+
+func _check_hit() -> void:
+	var pr := Rect2(p["pos"] + Vector2(4, 4), Vector2(PW - 8, PH - 8))
+	for k in _near_tiles(pr):
+		var tl: Dictionary = tiles[k]
+		if tl["kind"] == "spike":
+			var tr := Rect2(Vector2(k.x * T, k.y * T) + tl["off"], Vector2(T, T))
+			if pr.intersects(tr.grow(-10.0)):
+				_die("spike")
+				return
+	for tr in traps:
+		for hz in tr["hz"]:
+			if pr.intersects(hz):
+				_die("trap")
+				return
+	for a in arrows:
+		var ar := Rect2(a["pos"] - Vector2(14, 5), Vector2(28, 10))
+		if pr.intersects(ar):
+			_die("arrow")
+			return
+	if pr.intersects(door.grow(-8.0)) and door_alpha > 0.5:
+		_win()
+
+func _die(cause: String) -> void:
+	if state != "play":
+		return
+	state = "dead"
+	state_t = 0.0
+	deaths += 1
+	shake = 1.0
+	flash = 0.55
+	flash_col = Color(1.0, 0.42, 0.32)
+	freeze = 0.06
+	var c: Vector2 = p["pos"] + Vector2(PW, PH) * 0.5
+	for i in 16:
+		parts.append({
+			"pos": c,
+			"vel": Vector2(randf_range(-320.0, 320.0), randf_range(-420.0, 60.0)),
+			"life": randf_range(0.45, 0.85),
+			"max": 0.85,
+			"s": randf_range(4.0, 9.0),
+			"col": C_CREAM if i % 3 != 0 else C_GOLD,
+			"kind": "shard",
+			"rot": randf() * 6.28,
+			"spin": randf_range(-14.0, 14.0),
+			"grav": 1500.0,
+		})
+	parts.append({"pos": c, "vel": Vector2.ZERO, "life": 0.35, "max": 0.35, "s": 10.0, "col": Color(1, 1, 1, 0.7), "kind": "ring", "rot": 0.0, "spin": 0.0, "grav": 0.0})
+	_sfx("die")
+
+func _win() -> void:
+	if state != "play":
+		return
+	state = "won"
+	state_t = 0.0
+	shake = max(shake, 0.2)
+	flash = 0.35
+	flash_col = Color(0.6, 1.0, 0.85)
+	var c: Vector2 = door.position + door.size * 0.5
+	for i in 18:
+		parts.append({
+			"pos": c,
+			"vel": Vector2(randf_range(-260.0, 260.0), randf_range(-340.0, -40.0)),
+			"life": randf_range(0.5, 1.0),
+			"max": 1.0,
+			"s": randf_range(3.0, 7.0),
+			"col": C_MINT,
+			"kind": "dot",
+			"rot": 0.0,
+			"spin": 0.0,
+			"grav": 700.0,
+		})
+	_sfx("win")
+
+# ---------------------------------------------------------------- particles
+func _puff(pos: Vector2, n: int, col: Color, spread: float) -> void:
+	for i in n:
+		parts.append({
+			"pos": pos + Vector2(randf_range(-6.0, 6.0), randf_range(-4.0, 2.0)),
+			"vel": Vector2(randf_range(-spread, spread), randf_range(-spread * 0.8, -8.0)),
+			"life": randf_range(0.22, 0.5),
+			"max": 0.5,
+			"s": randf_range(2.0, 5.0),
+			"col": col,
+			"kind": "dot",
+			"rot": 0.0,
+			"spin": 0.0,
+			"grav": 220.0,
+		})
+
+func _add_float_text(txt: String, pos: Vector2, col: Color) -> void:
+	parts.append({"pos": pos, "vel": Vector2(0, -34.0), "life": 1.1, "max": 1.1, "s": 30.0, "col": col, "kind": "text", "rot": 0.0, "spin": 0.0, "grav": 0.0, "txt": txt})
+
+func _step_particles(dt: float) -> void:
+	var keep: Array = []
+	for pa in parts:
+		pa["life"] -= dt
+		if pa["life"] <= 0.0:
+			continue
+		pa["pos"] += pa["vel"] * dt
+		pa["vel"].y += pa["grav"] * dt
+		pa["rot"] += pa["spin"] * dt
+		keep.append(pa)
+	parts = keep
+
+# ------------------------------------------------------------------- draw
+func _draw() -> void:
+	_draw_bg()
+	if p.is_empty() or menu_mode:
+		return
+	_draw_props()
+	_draw_tiles()
+	_draw_traps_back()
+	_draw_door()
+	_draw_traps_front()
+	_draw_arrows()
+	_draw_player()
+	_draw_particles()
+	if flash > 0.001:
+		draw_rect(Rect2(0, 0, 1280, 720), Color(flash_col.r, flash_col.g, flash_col.b, flash * 0.55))
+
+func _draw_bg() -> void:
+	var bands := 24
+	for i in bands:
+		var f := float(i) / float(bands - 1)
+		draw_rect(Rect2(0, f * 720.0, 1280, 720.0 / float(bands) + 1.0), C_BG0.lerp(C_BG1, f), true)
+	# far pillars
+	var drift := sin(t * 0.18) * 6.0
+	for i in 7:
+		var x := float(i) * 190.0 + drift + 40.0
+		var w := 70.0 + float(i % 3) * 22.0
+		draw_rect(Rect2(x, 120.0, w, 600.0), Color(C_FAR.r, C_FAR.g, C_FAR.b, 0.55), true)
+		draw_rect(Rect2(x, 120.0, w, 6.0), Color(C_LIP.r, C_LIP.g, C_LIP.b, 0.10), true)
+	# drifting dust
+	for d in dust:
+		draw_circle(d["pos"], d["s"], Color(0.8, 0.86, 1.0, d["a"]))
+	# floor haze
+	draw_rect(Rect2(0, 620, 1280, 100), Color(0.02, 0.03, 0.06, 0.35), true)
+
+
+func _build_props() -> void:
+	props.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4021 + level_index * 7919
+	props.append({"kind": "pipe", "y": 40.0 + rng.randf() * 12.0, "x0": 40.0, "x1": 1240.0})
+	var n := 2 + rng.randi_range(0, 1)
+	for i in n:
+		var x := 150.0 + (float(i) + 0.5) * (980.0 / float(n)) + rng.randf_range(-50.0, 50.0)
+		props.append({"kind": "lamp", "x": x, "len": rng.randf_range(40.0, 110.0), "ph": rng.randf() * 6.283, "big": i == 0})
+	for i in 6:
+		props.append({"kind": "seam", "x": 90.0 + float(i) * 200.0 + rng.randf_range(-24.0, 24.0), "a": rng.randf_range(0.03, 0.07)})
+	for i in 3:
+		props.append({"kind": "plate", "x": rng.randf_range(140.0, 1100.0), "y": rng.randf_range(150.0, 420.0), "w": rng.randf_range(60.0, 140.0), "h": rng.randf_range(40.0, 90.0)})
+
+func _draw_props() -> void:
+	# back-wall tiling
+	for gy in 8:
+		for gx in 16:
+			var rx := float(gx) * 80.0
+			var ry := 40.0 + float(gy) * 80.0
+			var alt := (gx + gy) % 2 == 0
+			draw_rect(Rect2(rx + 1, ry + 1, 78, 78), Color(0.30, 0.36, 0.55, 0.020 if alt else 0.008), true)
+			draw_rect(Rect2(rx, ry + 78, 80, 1), Color(0.0, 0.0, 0.0, 0.10), true)
+			draw_rect(Rect2(rx + 78, ry, 1, 80), Color(0.0, 0.0, 0.0, 0.10), true)
+	# wall seams
+	for pr in props:
+		if pr["kind"] == "seam":
+			draw_line(Vector2(pr["x"], 40.0), Vector2(pr["x"], 680.0), Color(0.5, 0.6, 0.9, pr["a"]), 2.0)
+	# wall plates
+	for pr in props:
+		if pr["kind"] == "plate":
+			var r := Rect2(pr["x"], pr["y"], pr["w"], pr["h"])
+			draw_rect(r, Color(0.09, 0.11, 0.19, 0.55), true)
+			draw_rect(Rect2(r.position, Vector2(r.size.x, 2.0)), Color(0.35, 0.42, 0.62, 0.18), true)
+			draw_rect(Rect2(r.position + Vector2(0, r.size.y - 2.0), Vector2(r.size.x, 2.0)), Color(0, 0, 0, 0.25), true)
+			for i in 3:
+				draw_circle(r.position + Vector2(8.0, 8.0 + float(i) * 8.0), 1.6, Color(0.6, 0.7, 0.95, 0.22))
+	# ceiling pipe
+	for pr in props:
+		if pr["kind"] == "pipe":
+			var y: float = pr["y"]
+			draw_rect(Rect2(pr["x0"], y, pr["x1"] - pr["x0"], 12.0), Color(0.13, 0.16, 0.25), true)
+			draw_rect(Rect2(pr["x0"], y, pr["x1"] - pr["x0"], 3.0), Color(0.28, 0.34, 0.5, 0.8), true)
+			draw_rect(Rect2(pr["x0"], y + 10.0, pr["x1"] - pr["x0"], 3.0), Color(0, 0, 0, 0.35), true)
+			var bx := 120.0
+			while bx < 1220.0:
+				draw_rect(Rect2(bx, y - 3.0, 8.0, 18.0), Color(0.1, 0.12, 0.19), true)
+				bx += 220.0
+	# lamps
+	for pr in props:
+		if pr["kind"] == "lamp":
+			var sway: float = sin(t * 0.7 + pr["ph"]) * 5.0
+			var top := Vector2(pr["x"], 52.0)
+			var bulb := Vector2(pr["x"] + sway, 52.0 + pr["len"])
+			draw_line(top, bulb, Color(0.22, 0.26, 0.38), 2.0)
+			var glow: float = 0.55 + 0.45 * sin(t * 1.6 + pr["ph"])
+			# light cone
+			var spread: float = 150.0 if pr["big"] else 105.0
+			var floor_y := 690.0
+			for j in 5:
+				var kk := float(j) / 4.0
+				var sp2: float = spread * (0.35 + 0.65 * kk)
+				var cone := PackedVector2Array([
+					bulb + Vector2(-6, 4), bulb + Vector2(6, 4),
+					Vector2(bulb.x + sp2, floor_y), Vector2(bulb.x - sp2, floor_y)])
+				draw_colored_polygon(cone, Color(1.0, 0.88, 0.62, 0.012 + 0.006 * glow))
+			for i in 6:
+				var k := float(i) / 6.0
+				draw_circle(bulb, 6.0 + k * 40.0, Color(1.0, 0.85, 0.55, 0.035 * (1.0 - k) * glow))
+			draw_circle(bulb, 5.0, Color(1.0, 0.93, 0.72, 0.95))
+			draw_rect(Rect2(bulb + Vector2(-7, -9), Vector2(14, 6)), Color(0.2, 0.24, 0.34), true)
+
+func _draw_tiles() -> void:
+	var keys := tiles.keys()
+	keys.sort()
+	for k in keys:
+		var tl: Dictionary = tiles[k]
+		var a: float = tl["a"]
+		if a <= 0.01:
+			continue
+		var base: Vector2 = Vector2(k.x * T, k.y * T) + tl["off"]
+		match tl["kind"]:
+			"solid", "crumble", "vanish":
+				var shakeoff := Vector2.ZERO
+				if tl["st"] > 0.0 and tl["st"] < 0.38:
+					shakeoff = Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
+				var r := Rect2(base + shakeoff, Vector2(T, T))
+				var tint := 0.0
+				if not tiles.has(Vector2i(k.x, k.y + 1)) and tl["off"].y < 1.0:
+					draw_rect(Rect2(r.position + Vector2(1, T - 2), Vector2(T - 2, 7)), Color(0, 0, 0, 0.30 * a), true)
+				if tl["kind"] == "crumble":
+					tint = 0.10
+				elif tl["kind"] == "vanish":
+					tint = -0.06
+				var body: Color = C_TILE.lerp(C_TILE2, 0.5 + 0.5 * sin(tl["seed"] + float(k.x) * 0.6))
+				body = body.lightened(tint) if tint > 0.0 else body.darkened(-tint)
+				body.a = a
+				draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(T - 2, T - 2)), body, true)
+				var lip: Color = C_LIP.lerp(C_LIP2, 0.5 + 0.5 * sin(tl["seed"]))
+				lip.a = a * 0.95
+				draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(T - 2, 3)), lip, true)
+				draw_rect(Rect2(r.position + Vector2(1, T - 4), Vector2(T - 2, 3)), Color(C_DARK.r, C_DARK.g, C_DARK.b, a * 0.6), true)
+				if not tiles.has(Vector2i(k.x, k.y + 1)) and tl["off"].y < 1.0:
+					draw_rect(Rect2(r.position + Vector2(1, T - 2), Vector2(T - 2, 7)), Color(0, 0, 0, 0.30 * a), true)
+				if tl["kind"] == "crumble":
+					var cc := Color(C_DARK.r, C_DARK.g, C_DARK.b, a * (0.55 if tl["st"] > 0.0 else 0.28))
+					draw_line(r.position + Vector2(9, 6), r.position + Vector2(16, 18), cc, 1.6)
+					draw_line(r.position + Vector2(16, 18), r.position + Vector2(12, 34), cc, 1.6)
+					draw_line(r.position + Vector2(24, 8), r.position + Vector2(30, 22), cc, 1.4)
+				elif tl["kind"] == "vanish":
+					var vc := Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, a * 0.18)
+					draw_line(r.position + Vector2(8, 8), r.position + Vector2(32, 32), vc, 1.2)
+					draw_line(r.position + Vector2(32, 8), r.position + Vector2(8, 32), vc, 1.2)
+			"spike":
+				_draw_spike_cell(base, 1.0)
+
+func _draw_spike_cell(base: Vector2, up: float) -> void:
+	var cols := 3
+	var cw := T / float(cols)
+	for i in cols:
+		var x0: float = base.x + float(i) * cw
+		var pts := PackedVector2Array([
+			Vector2(x0 + 1.0, base.y + T),
+			Vector2(x0 + cw * 0.5, base.y + 4.0),
+			Vector2(x0 + cw - 1.0, base.y + T),
+		])
+		draw_colored_polygon(pts, C_SPIKE)
+		var pts2 := PackedVector2Array([
+			Vector2(x0 + cw * 0.5, base.y + 4.0),
+			Vector2(x0 + cw * 0.42, base.y + T),
+			Vector2(x0 + cw * 0.5, base.y + T),
+		])
+		draw_colored_polygon(pts2, C_SPIKE2)
+	draw_rect(Rect2(base.x, base.y + T - 4.0, T, 4.0), Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.9), true)
+
+func _draw_traps_back() -> void:
+	for tr in traps:
+		if tr["type"] == "fake_door" and tr["state"] == "idle":
+			var rc3: Rect2 = tr["rect"]
+			var c3: Vector2 = rc3.position * T + rc3.size * T * 0.5
+			var r3 := Rect2(rc3.position * T, rc3.size * T)
+			for i in 4:
+				var k3 := float(i) / 4.0
+				draw_circle(c3 + Vector2(0, -4), 24.0 * (1.0 + k3), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.03 * (1.0 - k3)))
+			rr(Rect2(r3.position - Vector2(3, 3), r3.size + Vector2(6, 6)), 12.0, Color(0.09, 0.35, 0.30))
+			draw_rect(Rect2(r3.position, r3.size), Color(0.03, 0.08, 0.09), true)
+			for i in 6:
+				var f3 := float(i) / 6.0
+				draw_rect(Rect2(r3.position + Vector2(4, 4 + f3 * (r3.size.y - 8.0)), Vector2(r3.size.x - 8.0, (r3.size.y - 8.0) / 6.0 + 1.0)), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.22), true)
+			draw_arc(c3 + Vector2(0, -r3.size.y * 0.5 + r3.size.x * 0.5), r3.size.x * 0.5 - 2.0, PI, TAU, 20, Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9), 3.0)
+			draw_line(r3.position + Vector2(3, r3.size.y * 0.5 - r3.size.x * 0.5), r3.position + Vector2(3, r3.size.y - 3), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9), 3.0)
+			draw_line(r3.end - Vector2(3, r3.size.y * 0.5 - r3.size.x * 0.5), r3.end - Vector2(3, 3), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9), 3.0)
+		if tr["type"] == "crush":
+			var rect: Rect2 = tr["rect"]
+			var y: float = tr.get("y_now", rect.position.y * T)
+			var r := Rect2(rect.position.x * T, y, rect.size.x * T, rect.size.y * T)
+			if tr["state"] == "warn":
+				var a := 0.35 + 0.3 * sin(t * 30.0)
+				draw_rect(Rect2(r.position.x, r.end.y, r.size.x, 4.0), Color(C_RED.r, C_RED.g, C_RED.b, a), true)
+			draw_rect(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 4)), Color(0.118, 0.133, 0.196), true)
+			draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(r.size.x - 4.0, 5.0)), Color(0.29, 0.32, 0.45), true)
+			var step := 18.0
+			var xx := r.position.x + 4.0
+			while xx < r.end.x - 4.0:
+				draw_line(Vector2(xx, r.end.y - 3.0), Vector2(xx + 12.0, r.position.y + 3.0), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.16), 3.0)
+				xx += step
+			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 6.0, r.size.x - 4.0, 4.0), Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.8), true)
+
+func _draw_traps_front() -> void:
+	for tr in traps:
+		match tr["type"]:
+			"spike_up":
+				for hz in tr["hz"]:
+					_draw_spike_band(hz, false)
+				if tr["state"] == "warn":
+					var rc: Rect2 = tr["rect"]
+					var pulse: float = 0.45 + 0.55 * sin(t * 34.0)
+					var x0: float = rc.position.x * T
+					var w: float = rc.size.x * T
+					draw_rect(Rect2(x0 + 2.0, (rc.position.y + 1.0) * T - 3.0, w - 4.0, 3.0), Color(1.0, 0.55, 0.4, pulse), true)
+					var nx := int(max(1.0, round(w / 20.0)))
+					for i in nx:
+						var bx: float = x0 + (float(i) + 0.5) * (w / float(nx))
+						draw_colored_polygon(PackedVector2Array([
+							Vector2(bx - 5.0, (rc.position.y + 1.0) * T),
+							Vector2(bx + 5.0, (rc.position.y + 1.0) * T),
+							Vector2(bx, (rc.position.y + 1.0) * T - 9.0 - 3.0 * pulse)]), Color(1.0, 0.62, 0.5, 0.85))
+			"spike_down":
+				var rc2: Rect2 = tr["rect"]
+				if tr["hz"].size() > 0:
+					for hz in tr["hz"]:
+						_draw_spike_band(hz, true)
+				else:
+					var tr2 := Vector2(randf_range(-1.5, 1.5), 0.0) if tr["state"] == "warn" else Vector2.ZERO
+					_draw_spike_band(Rect2(rc2.position * T + tr2, rc2.size * T), true)
+			"fake_door":
+				for hz in tr["hz"]:
+					_draw_spike_band(hz, false)
+			"saw":
+				var pos: Vector2 = tr["pos"]
+				var r: float = tr["r"]
+				draw_circle(pos, r + 3.0, Color(0.05, 0.06, 0.1, 0.55))
+				var pts := PackedVector2Array()
+				var n := 12
+				for i in n * 2:
+					var ang: float = float(i) / float(n * 2) * TAU + tr["rot"]
+					var rad: float = r if i % 2 == 0 else r * 0.72
+					pts.append(pos + Vector2(cos(ang), sin(ang)) * rad)
+				draw_colored_polygon(pts, Color(0.62, 0.66, 0.78))
+				draw_circle(pos, r * 0.55, Color(0.16, 0.18, 0.26))
+				draw_circle(pos, r * 0.22, C_GOLD)
+				draw_arc(pos, r * 0.55, 0.0, TAU, 24, Color(0.3, 0.34, 0.45), 2.0)
+			"arrow":
+				pass
+
+func _draw_spike_band(r: Rect2, pointing_down: bool) -> void:
+	var n := int(max(1.0, round(r.size.x / 14.0)))
+	var step: float = r.size.x / float(n)
+	for i in n:
+		var x0: float = r.position.x + float(i) * step
+		var pts: PackedVector2Array
+		if pointing_down:
+			pts = PackedVector2Array([
+				Vector2(x0 + 1.0, r.position.y),
+				Vector2(x0 + step - 1.0, r.position.y),
+				Vector2(x0 + step * 0.5, r.end.y),
+			])
+		else:
+			pts = PackedVector2Array([
+				Vector2(x0 + 1.0, r.end.y),
+				Vector2(x0 + step - 1.0, r.end.y),
+				Vector2(x0 + step * 0.5, r.position.y),
+			])
+		draw_colored_polygon(pts, C_SPIKE)
+	draw_rect(Rect2(r.position.x, r.position.y if pointing_down else r.end.y - 3.0, r.size.x, 3.0), Color(C_SPIKE2.r, C_SPIKE2.g, C_SPIKE2.b, 0.5), true)
+
+func _draw_door() -> void:
+	var a := door_alpha
+	if a <= 0.01:
+		return
+	var c: Vector2 = door.position + door.size * 0.5
+	var sz: Vector2 = door.size * door_scale
+	var r := Rect2(c - sz * 0.5, sz)
+	# glow
+	for i in 5:
+		var k := float(i) / 5.0
+		draw_circle(c + Vector2(0, -4), sz.x * (1.2 + k * 1.9), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.055 * (1.0 - k) * a))
+	# frame
+	var fr := Rect2(r.position - Vector2(3, 3), r.size + Vector2(6, 6))
+	rr(fr, 12.0, Color(0.09, 0.35, 0.30, a))
+	draw_rect(Rect2(r.position, r.size), Color(0.03, 0.08, 0.09, a), true)
+	# inner light
+	var pulse: float = 0.55 + 0.45 * sin(t * 2.4)
+	for i in 6:
+		var f := float(i) / 6.0
+		draw_rect(Rect2(r.position + Vector2(4, 4 + f * (r.size.y - 8.0)), Vector2(r.size.x - 8.0, (r.size.y - 8.0) / 6.0 + 1.0)),
+			Color(C_MINT.r, C_MINT.g, C_MINT.b, (0.18 + 0.22 * pulse) * (1.0 - f * 0.5) * a), true)
+	# arch outline
+	draw_arc(c + Vector2(0, -sz.y * 0.5 + sz.x * 0.5), sz.x * 0.5 - 2.0, PI, TAU, 20, Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9 * a), 3.0)
+	draw_line(r.position + Vector2(3, sz.y * 0.5 - sz.x * 0.5), r.position + Vector2(3, r.size.y - 3), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9 * a), 3.0)
+	draw_line(r.end - Vector2(3, sz.y * 0.5 - sz.x * 0.5), r.end - Vector2(3, 3), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9 * a), 3.0)
+
+func _draw_arrows() -> void:
+	for a in arrows:
+		var pos: Vector2 = a["pos"]
+		var dir: Vector2 = a["vel"].normalized()
+		var tip: Vector2 = pos + dir * 16.0
+		var back: Vector2 = pos - dir * 14.0
+		var side: Vector2 = Vector2(-dir.y, dir.x) * 5.0
+		draw_line(back, tip, Color(0.95, 0.85, 0.7), 3.0)
+		draw_colored_polygon(PackedVector2Array([tip, pos + side, pos - side]), Color(1.0, 0.75, 0.45))
+		draw_line(back - dir * 3.0, back, C_RED, 3.0)
+
+func _draw_player() -> void:
+	var trail: Array = p.get("trail", [])
+	for i in trail.size():
+		var tr: Dictionary = trail[i]
+		var al: float = clamp(tr["life"] / 0.22, 0.0, 1.0) * 0.22
+		var tp: Vector2 = tr["pos"] + Vector2(PW, PH) * 0.5
+		draw_circle(tp, 11.0 * al * 2.0, Color(C_CREAM.r, C_CREAM.g, C_CREAM.b, al))
+	# soft halo
+	var hc: Vector2 = p["pos"] + Vector2(PW, PH) * 0.5
+	for i in 4:
+		var k := float(i) / 4.0
+		draw_circle(hc, 18.0 + k * 26.0, Color(1.0, 0.9, 0.7, 0.035 * (1.0 - k)))
+	# shadow
+	var air: float = clamp((680.0 - (p["pos"].y + PH)) / 120.0, 0.0, 1.0)
+	draw_set_transform(p["pos"] + Vector2(PW * 0.5, PH + 3.0), 0.0, Vector2(1.0, 0.32))
+	draw_circle(Vector2.ZERO, 13.0 * (1.0 - air * 0.35), Color(0.0, 0.0, 0.0, 0.28 * (1.0 - air * 0.5)))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	var c: Vector2 = p["pos"] + Vector2(PW * 0.5, PH)
+	var sx: float = p["sx"]
+	var sy: float = p["sy"]
+	# scarf
+	var sc: float = sin(p["walk"] * 0.9) * 3.0
+	var scarf_a := c + Vector2(-p["face"] * 10.0, -18.0)
+	var scarf_b := c + Vector2(-p["face"] * 20.0, -14.0 + sc)
+	var scarf_c := c + Vector2(-p["face"] * 27.0, -8.0 + sc * 1.6)
+	draw_line(scarf_a, scarf_b, C_GOLD, 5.0)
+	draw_line(scarf_b, scarf_c, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8), 3.5)
+	draw_circle(scarf_c, 2.0, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8))
+
+	draw_set_transform(c + Vector2(0, -PH * 0.5), p["lean"], Vector2(sx, sy))
+	# body
+	rr(Rect2(Vector2(-PW * 0.5, -PH * 0.5), Vector2(PW, PH)), 8.0, C_CREAM)
+	# helmet shade
+	rr(Rect2(Vector2(-PW * 0.5, -PH * 0.5), Vector2(PW, 7.0)), 7.0, Color(0.98, 0.85, 0.66))
+	# face plate
+	var blink: float = 1.0
+	if p["blink"] < 0.0:
+		blink = 0.12
+	var eye_y: float = -4.0
+	var look: float = p["face"] * 2.0
+	rr(Rect2(Vector2(-9.0 + look, eye_y - 5.0 * blink), Vector2(7.0, 10.0 * blink)), 3.5, Color(0.09, 0.1, 0.16))
+	rr(Rect2(Vector2(3.0 + look, eye_y - 5.0 * blink), Vector2(7.0, 10.0 * blink)), 3.5, Color(0.09, 0.1, 0.16))
+	if blink > 0.5:
+		draw_circle(Vector2(-6.0 + look, eye_y - 2.0), 1.5, Color(1, 1, 1, 0.75))
+		draw_circle(Vector2(6.0 + look, eye_y - 2.0), 1.5, Color(1, 1, 1, 0.75))
+	# cheeks
+	draw_circle(Vector2(-9.0 + look, 4.0), 2.2, Color(0.95, 0.55, 0.45, 0.5))
+	draw_circle(Vector2(9.0 + look, 4.0), 2.2, Color(0.95, 0.55, 0.45, 0.5))
+	# feet
+	var step: float = sin(p["walk"]) * 3.0
+	if p["ground"]:
+		rr(Rect2(Vector2(-9.0, PH * 0.5 - 4.0 + step), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
+		rr(Rect2(Vector2(2.0, PH * 0.5 - 4.0 - step), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
+	else:
+		rr(Rect2(Vector2(-8.0, PH * 0.5 - 5.0), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
+		rr(Rect2(Vector2(1.0, PH * 0.5 - 3.0), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_particles() -> void:
+	for pa in parts:
+		var a: float = clamp(pa["life"] / pa["max"], 0.0, 1.0)
+		match pa["kind"]:
+			"dot":
+				draw_circle(pa["pos"], pa["s"] * (0.6 + a * 0.7), Color(pa["col"].r, pa["col"].g, pa["col"].b, pa["col"].a * a))
+			"shard":
+				draw_set_transform(pa["pos"], pa["rot"], Vector2.ONE)
+				draw_rect(Rect2(Vector2(-pa["s"] * 0.5, -pa["s"] * 0.5), Vector2(pa["s"], pa["s"] * 0.6)), Color(pa["col"].r, pa["col"].g, pa["col"].b, a))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"ring":
+				var k: float = 1.0 - a
+				draw_arc(pa["pos"], 8.0 + k * 46.0, 0.0, TAU, 28, Color(pa["col"].r, pa["col"].g, pa["col"].b, a * 0.8), 3.0)
+			"text":
+				draw_string(f_x, pa["pos"] + Vector2(-120.0, 0), pa["txt"], HORIZONTAL_ALIGNMENT_CENTER, 240.0, int(pa["s"]), Color(pa["col"].r, pa["col"].g, pa["col"].b, a))
+
+func rr(rect: Rect2, rad: float, col: Color) -> void:
+	var r: float = min(rad, min(rect.size.x, rect.size.y) * 0.5)
+	draw_rect(Rect2(rect.position + Vector2(r, 0), Vector2(rect.size.x - 2.0 * r, rect.size.y)), col, true)
+	draw_rect(Rect2(rect.position + Vector2(0, r), Vector2(rect.size.x, rect.size.y - 2.0 * r)), col, true)
+	draw_circle(rect.position + Vector2(r, r), r, col)
+	draw_circle(rect.position + Vector2(rect.size.x - r, r), r, col)
+	draw_circle(rect.position + Vector2(r, rect.size.y - r), r, col)
+	draw_circle(rect.position + Vector2(rect.size.x - r, rect.size.y - r), r, col)
+
+# ------------------------------------------------------------------- audio
+func _sfx(name: String) -> void:
+	var root := get_parent()
+	if root and root.has_method("play_sfx"):
+		root.play_sfx(name)
