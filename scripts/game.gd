@@ -222,7 +222,7 @@ func _process(delta: float) -> void:
 	_step_particles(delta)
 	shake = max(0.0, shake - delta * 2.6)
 	flash = max(0.0, flash - delta * 3.4)
-	position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake * 16.0
+	position = Vector2(0, -88) + Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake * 16.0
 	queue_redraw()
 
 func _step_player(dt: float) -> void:
@@ -274,6 +274,7 @@ func _step_player(dt: float) -> void:
 		var impact: float = clamp(-p["vel"].y / 900.0, 0.0, 1.0) if false else clamp(abs(p["vel"].y) / 900.0, 0.0, 1.0)
 		p["sx"] = 1.0 + 0.30 * impact
 		p["sy"] = 1.0 - 0.26 * impact
+		p["land_t"] = 0.14
 		if impact > 0.25:
 			_puff(p["pos"] + Vector2(PW * 0.5, PH), int(4 + 6 * impact), Color(0.62, 0.68, 0.86, 0.45), 90.0)
 			parts.append({"pos": p["pos"] + Vector2(PW * 0.5, PH), "vel": Vector2.ZERO, "life": 0.26, "max": 0.26, "s": 6.0 + 10.0 * impact, "col": Color(0.62, 0.70, 0.92, 0.55), "kind": "ring", "rot": 0.0, "spin": 0.0, "grav": 0.0})
@@ -294,6 +295,7 @@ func _step_player(dt: float) -> void:
 	else:
 		dust_t = 0.0
 	p["dust_t"] = dust_t
+	p["land_t"] = max(0.0, float(p.get("land_t", 0.0)) - dt)
 	p["blink"] -= dt
 	if p["blink"] < -0.12:
 		p["blink"] = randf_range(1.8, 4.2)
@@ -1014,6 +1016,16 @@ func _draw_arrows() -> void:
 		draw_colored_polygon(PackedVector2Array([tip, pos + side, pos - side]), Color(1.0, 0.75, 0.45))
 		draw_line(back - dir * 3.0, back, C_RED, 3.0)
 
+var char_tex := {}
+
+func _char(name: String) -> Texture2D:
+	if char_tex.has(name):
+		return char_tex[name]
+	var path := "res://img/char/char_%s.png" % name
+	var t: Texture2D = load(path)
+	char_tex[name] = t
+	return t
+
 func _draw_player() -> void:
 	var trail: Array = p.get("trail", [])
 	for i in trail.size():
@@ -1032,54 +1044,23 @@ func _draw_player() -> void:
 	draw_circle(Vector2.ZERO, 13.0 * (1.0 - air * 0.35), Color(0.0, 0.0, 0.0, 0.28 * (1.0 - air * 0.5)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	var c: Vector2 = p["pos"] + Vector2(PW * 0.5, PH)
-	var sx: float = p["sx"]
-	var sy: float = p["sy"]
-	# scarf
-	var sc: float = sin(p["walk"] * 0.9) * 3.0
-	var scarf_a := c + Vector2(-p["face"] * 10.0, -18.0)
-	var scarf_b := c + Vector2(-p["face"] * 20.0, -14.0 + sc)
-	var scarf_c := c + Vector2(-p["face"] * 27.0, -8.0 + sc * 1.6)
-	draw_line(scarf_a, scarf_b, C_GOLD, 5.0)
-	draw_line(scarf_b, scarf_c, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8), 3.5)
-	draw_circle(scarf_c, 2.0, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8))
-
+	# ---- character sprite (Kenney New Platformer Pack, recoloured to the scene)
 	var spd: float = abs(p["vel"].x)
-	var bob: float = 0.0
-	if p["ground"] and spd > 20.0:
-		bob = abs(sin(p["walk"] * 0.5)) * 2.4 * clamp(spd / SPEED, 0.0, 1.0)
-	var swing: float = sin(p["walk"] * 0.5) * 4.2 * clamp(spd / SPEED, 0.0, 1.0)
-	# arms
-	rr(Rect2(Vector2(-PW * 0.5 - 5.0, -8.0 + swing), Vector2(6.0, 12.0)), 3.0, Color(0.93, 0.86, 0.72))
-	rr(Rect2(Vector2(PW * 0.5 - 1.0, -8.0 - swing), Vector2(6.0, 12.0)), 3.0, Color(0.93, 0.86, 0.72))
-	draw_set_transform(c + Vector2(0, -PH * 0.5 + bob), p["lean"], Vector2(sx, sy))
-	# body
-	rr(Rect2(Vector2(-PW * 0.5, -PH * 0.5), Vector2(PW, PH)), 8.0, C_CREAM)
-	# helmet shade
-	rr(Rect2(Vector2(-PW * 0.5, -PH * 0.5), Vector2(PW, 7.0)), 7.0, Color(0.98, 0.85, 0.66))
-	# face plate
-	var blink: float = 1.0
-	if p["blink"] < 0.0:
-		blink = 0.12
-	var eye_y: float = -4.0
-	var look: float = p["face"] * 2.0
-	rr(Rect2(Vector2(-9.0 + look, eye_y - 5.0 * blink), Vector2(7.0, 10.0 * blink)), 3.5, Color(0.09, 0.1, 0.16))
-	rr(Rect2(Vector2(3.0 + look, eye_y - 5.0 * blink), Vector2(7.0, 10.0 * blink)), 3.5, Color(0.09, 0.1, 0.16))
-	if blink > 0.5:
-		draw_circle(Vector2(-6.0 + look, eye_y - 2.0), 1.5, Color(1, 1, 1, 0.75))
-		draw_circle(Vector2(6.0 + look, eye_y - 2.0), 1.5, Color(1, 1, 1, 0.75))
-	# cheeks
-	draw_circle(Vector2(-9.0 + look, 4.0), 2.2, Color(0.95, 0.55, 0.45, 0.5))
-	draw_circle(Vector2(9.0 + look, 4.0), 2.2, Color(0.95, 0.55, 0.45, 0.5))
-	# feet
-	var step: float = sin(p["walk"]) * 3.0
-	if p["ground"]:
-		rr(Rect2(Vector2(-9.0, PH * 0.5 - 4.0 + step), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
-		rr(Rect2(Vector2(2.0, PH * 0.5 - 4.0 - step), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
-	else:
-		rr(Rect2(Vector2(-8.0, PH * 0.5 - 5.0), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
-		rr(Rect2(Vector2(1.0, PH * 0.5 - 3.0), Vector2(7.0, 5.0)), 2.0, Color(0.15, 0.16, 0.24))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var frame := "idle"
+	if not p["ground"]:
+		frame = "jump"
+	elif float(p.get("land_t", 0.0)) > 0.0:
+		frame = "land"
+	elif spd > 20.0:
+		frame = "run_a" if int(p["walk"] / 2.6) % 2 == 0 else "run_b"
+	var ctex: Texture2D = _char(frame)
+	if ctex:
+		var dh := 48.0
+		var dw := 40.0
+		var feet: Vector2 = p["pos"] + Vector2(PW * 0.5, PH)
+		draw_set_transform(feet, p["lean"], Vector2(p["sx"] * float(p["face"]), p["sy"]))
+		draw_texture_rect(ctex, Rect2(-dw * 0.5, -dh, dw, dh), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_particles() -> void:
 	for pa in parts:

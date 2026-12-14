@@ -447,7 +447,7 @@ func _draw_menu() -> void:
 	# language + sound
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.4", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v0.5", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
