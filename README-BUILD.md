@@ -40,3 +40,10 @@ Package: `com.wastudio.thefloorlies`, minSdk 21, targetSdk 34, arm64-v8a only.
 - `godot --path . -- --shots=DIR`   captures menu/level stills to DIR and quits
 - `godot --path . -- --bot=A-B`     a dumb bot (hold right, jump on a timer) plays
   levels A..B and prints whether each was cleared
+
+## Signing key (0.2 and later)
+- keystore: Google Drive, "WA Studio app" folder — `floorlies-release.keystore`
+  (alias `wastudio`, cert CN=WA Studio, sha256 0a4fe7fdd2579fab0e8b78dbc54751420f06f5b7e2302c65d2a2ae4247cb8ed9)
+- password: vault entry "WA Studio games signing key (alias wastudio)"
+Every later version must be signed with this same key, otherwise the update will
+not install over an existing install.
