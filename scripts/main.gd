@@ -353,7 +353,7 @@ func _draw_menu() -> void:
 	# language + sound
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.3", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v0.3.1", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -407,8 +407,7 @@ func _draw_pill(r: Rect2, label: String, id: String, fs: int, primary: bool) -> 
 		draw_pill_shape(Rect2(rr.position + Vector2(0, 5), rr.size), r.size.y * 0.5, Color(0, 0, 0, 0.38))
 		draw_pill_shape(rr, r.size.y * 0.5, C_GOLD_D)
 		draw_pill_shape(Rect2(rr.position + Vector2(2, 2), rr.size - Vector2(4, 4)), r.size.y * 0.5 - 2.0, C_GOLD)
-		draw_rect(Rect2(rr.position + Vector2(30, 6), Vector2(rr.size.x - 60, rr.size.y * 0.26)), Color(1, 0.97, 0.84, 0.20), true)
-		draw_rect(Rect2(rr.position + Vector2(30, 6), Vector2(rr.size.x - 60, 2)), Color(1, 0.99, 0.92, 0.28), true)
+		draw_pill_gloss(Rect2(rr.position + Vector2(3, 3), rr.size - Vector2(6, 6)), 0.42, Color(1, 0.98, 0.88, 0.20))
 		draw_string(f_x, Vector2(-r.size.x * 0.5, 16), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, Color(0.14, 0.10, 0.03))
 	else:
 		draw_pill_shape(rr, r.size.y * 0.5, Color(1, 1, 1, 0.13 + a * 0.10))
@@ -416,14 +415,37 @@ func _draw_pill(r: Rect2, label: String, id: String, fs: int, primary: bool) -> 
 		draw_string(f_bold, Vector2(-r.size.x * 0.5, 11), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, C_TEXT)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+func draw_pill_gloss(r: Rect2, frac: float, col: Color) -> void:
+	var rad2: float = r.size.y * 0.5
+	var yl: float = r.position.y + r.size.y * frac
+	var lc := Vector2(r.position.x + rad2, r.position.y + rad2)
+	var rc := Vector2(r.end.x - rad2, r.position.y + rad2)
+	var t: float = asin(clamp((lc.y - yl) / rad2, 0.0, 1.0))
+	var pts := PackedVector2Array()
+	for i in range(13):
+		var a: float = lerp(PI + t, PI * 1.5, float(i) / 12.0)
+		pts.append(lc + Vector2(cos(a), sin(a)) * rad2)
+	for i in range(13):
+		var a2: float = lerp(PI * 1.5, TAU - t, float(i) / 12.0)
+		pts.append(rc + Vector2(cos(a2), sin(a2)) * rad2)
+	draw_colored_polygon(pts, col)
+
 func draw_pill_shape(r: Rect2, rad: float, col: Color) -> void:
 	var rr2: float = min(rad, min(r.size.x, r.size.y) * 0.5)
-	draw_rect(Rect2(r.position + Vector2(rr2, 0), Vector2(r.size.x - 2.0 * rr2, r.size.y)), col, true)
-	draw_rect(Rect2(r.position + Vector2(0, rr2), Vector2(r.size.x, r.size.y - 2.0 * rr2)), col, true)
-	draw_circle(r.position + Vector2(rr2, rr2), rr2, col)
-	draw_circle(r.position + Vector2(r.size.x - rr2, rr2), rr2, col)
-	draw_circle(r.position + Vector2(rr2, r.size.y - rr2), rr2, col)
-	draw_circle(r.position + Vector2(r.size.x - rr2, r.size.y - rr2), rr2, col)
+	var pts := PackedVector2Array()
+	var steps := 10
+	var corners := [
+		[Vector2(r.position.x + rr2, r.position.y + rr2), PI, PI * 1.5],
+		[Vector2(r.end.x - rr2, r.position.y + rr2), PI * 1.5, TAU],
+		[Vector2(r.end.x - rr2, r.end.y - rr2), 0.0, PI * 0.5],
+		[Vector2(r.position.x + rr2, r.end.y - rr2), PI * 0.5, PI],
+	]
+	for c in corners:
+		var ctr: Vector2 = c[0]
+		for i in range(steps + 1):
+			var a: float = lerp(c[1], c[2], float(i) / float(steps))
+			pts.append(ctr + Vector2(cos(a), sin(a)) * rr2)
+	draw_colored_polygon(pts, col)
 
 func _level_cell(i: int) -> Rect2:
 	var cols := 6

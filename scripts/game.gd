@@ -1075,13 +1075,21 @@ func _draw_particles() -> void:
 				draw_string(f_x, pa["pos"] + Vector2(-120.0, 0), pa["txt"], HORIZONTAL_ALIGNMENT_CENTER, 240.0, int(pa["s"]), Color(pa["col"].r, pa["col"].g, pa["col"].b, a))
 
 func rr(rect: Rect2, rad: float, col: Color) -> void:
-	var r: float = min(rad, min(rect.size.x, rect.size.y) * 0.5)
-	draw_rect(Rect2(rect.position + Vector2(r, 0), Vector2(rect.size.x - 2.0 * r, rect.size.y)), col, true)
-	draw_rect(Rect2(rect.position + Vector2(0, r), Vector2(rect.size.x, rect.size.y - 2.0 * r)), col, true)
-	draw_circle(rect.position + Vector2(r, r), r, col)
-	draw_circle(rect.position + Vector2(rect.size.x - r, r), r, col)
-	draw_circle(rect.position + Vector2(r, rect.size.y - r), r, col)
-	draw_circle(rect.position + Vector2(rect.size.x - r, rect.size.y - r), r, col)
+	var rr2: float = min(rad, min(rect.size.x, rect.size.y) * 0.5)
+	var pts := PackedVector2Array()
+	var steps := 10
+	var corners := [
+		[Vector2(rect.position.x + rr2, rect.position.y + rr2), PI, PI * 1.5],
+		[Vector2(rect.end.x - rr2, rect.position.y + rr2), PI * 1.5, TAU],
+		[Vector2(rect.end.x - rr2, rect.end.y - rr2), 0.0, PI * 0.5],
+		[Vector2(rect.position.x + rr2, rect.end.y - rr2), PI * 0.5, PI],
+	]
+	for c in corners:
+		var ctr: Vector2 = c[0]
+		for i in range(steps + 1):
+			var a: float = lerp(c[1], c[2], float(i) / float(steps))
+			pts.append(ctr + Vector2(cos(a), sin(a)) * rr2)
+	draw_colored_polygon(pts, col)
 
 # ------------------------------------------------------------------- audio
 func _sfx(name: String) -> void:

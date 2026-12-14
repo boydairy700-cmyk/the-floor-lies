@@ -2,13 +2,19 @@
 
 A trap platformer for Android. Every level lies to you once, and you learn on the next try.
 
-**Download:** [TheFloorLies-v0.3.apk](https://github.com/boydairy700-cmyk/the-floor-lies/releases/download/v0.3/TheFloorLies-v0.3.apk)
+**Download:** [TheFloorLies-v0.3.1.apk](https://github.com/boydairy700-cmyk/the-floor-lies/releases/download/v0.3.1/TheFloorLies-v0.3.1.apk)
 
-- Android 5.0+ · arm64 · 24.8 MB · v0.3 (versionCode 3)
-- sha256: `e4b01a94997487abbc8f3edef72c8f86c99ab36ec7536c8589c1c246ff0344e2`
-- Installs straight over 0.2 — same signing key, no uninstall.
+- Android 5.0+ · arm64 · 24.9 MB · v0.3.1 (versionCode 4)
+- sha256: `d13f59f823981e03d16a29388d8e0990137cef88be690fdbaa34cd1b97ed724d`
+- Installs straight over 0.2 and 0.3 — same signing key, no uninstall.
 
 ![The Floor Lies](art/banner_1280x640.png)
+
+## What's new in 0.3.1
+
+- **Clean buttons.** The secondary buttons had two dark circles showing inside their rounded ends; both button shapes are now drawn as one continuous pill, so the ends are flat and clean.
+- **Icon fits the launcher.** Both floor tiles now sit inside the adaptive-icon safe zone with the gap and the tilt readable down to 48 px. Nothing is clipped by the launcher mask.
+- Nothing else changed — same levels, same sounds, same save file.
 
 ## What's new in 0.3
 
@@ -58,4 +64,4 @@ for the wordmark. See [README-BUILD.md](README-BUILD.md).
 لعبة أفخاخ للأندرويد. كل مستوى يكذب عليك مرة.
 
 اللعبة إنجليزي أولاً، والعربي خيار بضغطة: زر «عربي» في أعلى اليسار، واللعبة تحفظ اختيارك.
-التحميل من نفس الرابط فوق. لو عندك 0.2 مثبّتة، 0.3 تنثبّت فوقها على طول.
+التحميل من نفس الرابط فوق. لو عندك 0.2 أو 0.3 مثبّتة، 0.3.1 تنثبّت فوقها على طول.

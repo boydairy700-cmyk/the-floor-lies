@@ -119,6 +119,22 @@ def draw_wordmark(width=2048):
     return img
 
 
+def compose_tiles(S, content=0.80, gap=0.05, drop=0.06, rot=-6):
+    """Two cracked tile halves; the whole composition stays inside `content` of S."""
+    total = S * content
+    piece_w = int((total - S * gap) / 2)
+    piece_h = int(S * 0.235)
+    left = tile_piece((piece_w, piece_h), int(piece_h * 0.18), "left")
+    right = tile_piece((piece_w, piece_h), int(piece_h * 0.18), "left").transpose(Image.FLIP_LEFT_RIGHT)
+    canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    x0 = int((S - total) / 2)
+    y0 = int(S * 0.5 - piece_h * 0.5)
+    canvas.alpha_composite(left, (x0, y0))
+    r = right.rotate(rot, expand=True, resample=Image.BICUBIC)
+    canvas.alpha_composite(r, (int(x0 + piece_w + S * gap), int(y0 + S * drop)))
+    return canvas
+
+
 def draw_icon(size=512):
     S = size
     base = Image.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -126,49 +142,36 @@ def draw_icon(size=512):
     mask = Image.new("L", (S, S), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, S - 1, S - 1], radius=int(S * 0.22), fill=255)
     base.paste(grad, (0, 0), mask)
+
     glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse([S * 0.10, S * 0.14, S * 0.90, S * 0.80], fill=(245, 196, 81, 44))
+    gd.ellipse([S * 0.12, S * 0.16, S * 0.88, S * 0.84], fill=(245, 196, 81, 40))
     glow = glow.filter(ImageFilter.GaussianBlur(S * 0.10))
     base.alpha_composite(Image.composite(glow, Image.new("RGBA", (S, S), (0, 0, 0, 0)), mask))
-    tw, th = int(S * 0.62), int(S * 0.34)
-    left = tile_piece((tw, th), int(th * 0.18), "left")
-    right = tile_piece((tw, th), int(th * 0.18), "right").transpose(Image.FLIP_LEFT_RIGHT)
-    cx, cy = S * 0.5, S * 0.46
+
+    # shadow under the whole composition
     sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     sd = ImageDraw.Draw(sh)
-    sd.rounded_rectangle([cx - tw * 0.58, cy - th * 0.30, cx + tw * 0.62, cy + th * 0.72],
-                         radius=int(th * 0.18), fill=(0, 0, 0, 150))
-    sh = sh.filter(ImageFilter.GaussianBlur(S * 0.025))
+    sd.rounded_rectangle([S * 0.12, S * 0.42, S * 0.88, S * 0.72], radius=int(S * 0.10), fill=(0, 0, 0, 130))
+    sh = sh.filter(ImageFilter.GaussianBlur(S * 0.03))
     base.alpha_composite(Image.composite(sh, Image.new("RGBA", (S, S), (0, 0, 0, 0)), mask))
-    lx = int(cx - tw * 0.54)
-    ly = int(cy - th * 0.52)
-    base.alpha_composite(left, (lx, ly))
-    r = right.rotate(-7, expand=True, resample=Image.BICUBIC)
-    base.alpha_composite(r, (int(cx + tw * 0.06), int(cy - th * 0.24)))
-    d = ImageDraw.Draw(base)
-    for (px, py, pr, a) in [(cx + tw * 0.34, cy + th * 0.78, S * 0.013, 160),
-                            (cx - tw * 0.40, cy + th * 0.86, S * 0.010, 120)]:
-        d.ellipse([px - pr, py - pr, px + pr, py + pr], fill=CREAM + (a,))
+
+    base.alpha_composite(compose_tiles(S, content=0.78, gap=0.05, drop=0.055))
+
     out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     out.paste(base, (0, 0), mask)
     rim = ImageDraw.Draw(out)
-    rim.rounded_rectangle([1, 1, S - 2, S - 2], radius=int(S * 0.22), outline=(245, 196, 81, 60), width=max(2, S // 128))
+    rim.rounded_rectangle([1, 1, S - 2, S - 2], radius=int(S * 0.22),
+                          outline=(245, 196, 81, 60), width=max(2, S // 128))
     out.save(os.path.join(IMG, "icon_512.png"))
     return out
 
 
 def draw_adaptive(size=432):
-    """Foreground layer: tile only, inside the 66% safe zone. Background: flat."""
+    """Foreground layer: tiles only, inside the 66% safe zone. Background: flat gradient."""
     S = size
     fg = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    tw, th = int(S * 0.50), int(S * 0.28)
-    left = tile_piece((tw, th), int(th * 0.20), "left")
-    right = tile_piece((tw, th), int(th * 0.20), "right").transpose(Image.FLIP_LEFT_RIGHT)
-    cx, cy = S * 0.5, S * 0.5
-    fg.alpha_composite(left, (int(cx - tw * 0.52), int(cy - th * 0.5)))
-    r = right.rotate(-5, expand=True, resample=Image.BICUBIC)
-    fg.alpha_composite(r, (int(cx + tw * 0.02), int(cy - th * 0.34)))
+    fg.alpha_composite(compose_tiles(S, content=0.60, gap=0.045, drop=0.045))
     fg.save(os.path.join(IMG, "icon_fg_432.png"))
     bg = vgrad((S, S), (20, 26, 45), (44, 54, 88)).convert("RGBA")
     bg.save(os.path.join(IMG, "icon_bg_432.png"))
