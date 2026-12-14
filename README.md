@@ -5,8 +5,8 @@
 **التحميل:** [TheFloorLies-v0.2.apk](https://github.com/boydairy700-cmyk/the-floor-lies/releases/download/v0.2/TheFloorLies-v0.2.apk)
 
 - أندرويد 5.0 وأحدث · معمارية arm64 (كل التلفونات الحديثة)
-- الحجم: 23.3 ميجا · الإصدار 0.2 (versionCode 2)
-- sha256: `0b4d2c0e4ee065c4aef1fbb63ee7711af8f89cf42bc2de3c6e6aae1acd2f51f2`
+- الحجم: 23.6 ميجا · الإصدار 0.2 (versionCode 2)
+- sha256: `8e81e1c0798e0ca03ebee00fd5315328b77c9919429dcd754afd76077dd7bc83`
 
 ## مهم قبل التثبيت
 
