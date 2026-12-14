@@ -220,6 +220,10 @@ func _process(delta: float) -> void:
 				state = "done"
 				emit_signal("level_cleared")
 	_step_particles(delta)
+	if lose_t > 0.0:
+		lose_t -= delta
+		if lose_t <= 0.0:
+			_sfx("lose", -3.0)
 	shake = max(0.0, shake - delta * 2.6)
 	flash = max(0.0, flash - delta * 3.4)
 	position = Vector2(0, -88) + Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake * 16.0
@@ -652,7 +656,12 @@ func _die(cause: String) -> void:
 			"grav": 1500.0,
 		})
 	parts.append({"pos": c, "vel": Vector2.ZERO, "life": 0.35, "max": 0.35, "s": 10.0, "col": Color(1, 1, 1, 0.7), "kind": "ring", "rot": 0.0, "spin": 0.0, "grav": 0.0})
-	_sfx("die")
+	match cause:
+		"fall": _sfx("die_fall")
+		"spike": _sfx("die_spike")
+		"arrow": _sfx("die_arrow")
+		_: _sfx("die_trap")
+	lose_t = 0.45
 
 func _win() -> void:
 	if state != "play":
@@ -676,7 +685,10 @@ func _win() -> void:
 			"spin": 0.0,
 			"grav": 700.0,
 		})
-	_sfx("win")
+	if level_index >= LV.all().size() - 1:
+		_sfx("win_big")
+	else:
+		_sfx("win")
 
 # ---------------------------------------------------------------- particles
 func _puff(pos: Vector2, n: int, col: Color, spread: float) -> void:
@@ -1025,6 +1037,9 @@ func _draw_arrows() -> void:
 
 var char_tex := {}
 var saw_t := 0.0
+var foot_i := 0
+var lose_t := 0.0
+var last_anim_idx := -1
 var char_colour := "amber"
 
 func set_colour(c: String) -> void:
@@ -1053,7 +1068,13 @@ func _step_anim(dt: float) -> void:
 	var fps: float = ANIM_FPS[want]
 	var n: int = ANIM_LEN[want]
 	p["anim_t"] = at
-	p["anim_frame"] = int(at * fps) % n
+	var idx := int(at * fps) % n
+	p["anim_frame"] = idx
+	if want == "run":
+		if idx != last_anim_idx and (idx == 0 or idx == 2):
+			foot_i = 1 - foot_i
+			_sfx("foot_a" if foot_i == 0 else "foot_b", -7.0)
+	last_anim_idx = idx
 
 func _char(name: String) -> Texture2D:
 	if char_tex.has(name):
@@ -1126,7 +1147,7 @@ func rr(rect: Rect2, rad: float, col: Color) -> void:
 	draw_colored_polygon(pts, col)
 
 # ------------------------------------------------------------------- audio
-func _sfx(name: String) -> void:
+func _sfx(name: String, db: float = -1.0) -> void:
 	var root := get_parent()
 	if root and root.has_method("play_sfx"):
-		root.play_sfx(name)
+		root.play_sfx(name, db)

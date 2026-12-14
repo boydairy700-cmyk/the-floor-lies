@@ -187,7 +187,7 @@ func v_or(b: PackedVector2Array, i: int) -> float:
 	return b[i].x
 
 func _setup_audio() -> void:
-	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui", "saw"]:
+	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui", "saw", "foot_a", "foot_b", "die_fall", "die_spike", "die_trap", "die_arrow", "lose", "win_big"]:
 		var path := "res://audio/%s.wav" % n
 		var st = load(path)
 		if st != null:
@@ -196,7 +196,7 @@ func _setup_audio() -> void:
 			push_warning("audio missing: " + path)
 	AudioServer.set_bus_mute(0, false)
 	AudioServer.set_bus_volume_db(0, 0.0)
-	print("AUDIO loaded=", snd.size(), "/15")
+	print("AUDIO loaded=", snd.size(), "/23")
 
 func _apply_lang() -> void:
 	if lang == "ar":
@@ -217,7 +217,7 @@ func lvl_name(i: int) -> String:
 	var d: Dictionary = LV.all()[i]
 	return d["name_en"] if lang == "en" else d["name"]
 
-func play_sfx(name: String) -> void:
+func play_sfx(name: String, db: float = -1.0) -> void:
 	if muted:
 		return
 	if not snd.has(name):
@@ -225,6 +225,7 @@ func play_sfx(name: String) -> void:
 	for pl in players:
 		if not pl.playing:
 			pl.stream = snd[name]
+			pl.volume_db = db
 			pl.play()
 			return
 
@@ -490,7 +491,7 @@ func _draw_menu() -> void:
 	# language + sound
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.7", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v0.9", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -529,7 +530,7 @@ func _draw_audio_debug() -> void:
 	var lines := [
 		"MIX %d Hz" % int(AudioServer.get_mix_rate()),
 		"BUS0 mute=%s  vol=%.1f dB" % [str(mu), db],
-		"SOUNDS loaded %d / 15" % snd.size(),
+		"SOUNDS loaded %d / 23" % snd.size(),
 		"PLAYING %d of %d" % [playing, players.size()],
 		"MUTED flag %s" % str(muted),
 	]
