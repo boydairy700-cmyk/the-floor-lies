@@ -46,6 +46,14 @@ var f_en_x: Font
 var players: Array = []
 var snd := {}
 var vignette: Texture2D
+var at_mode := false
+var at_out := ""
+var at_cap: AudioEffectCapture
+var at_buf := PackedVector2Array()
+var at_peak := 0.0
+var at_names: Array = []
+var at_i := 0
+var at_frames := 0
 
 func _ready() -> void:
 	f_ar_reg = load("res://fonts/Almarai-Regular.ttf")
@@ -62,13 +70,14 @@ func _ready() -> void:
 	game = Node2D.new()
 	game.set_script(Game)
 	gl.add_child(game)
+	game.position = Vector2(0, -88)
 	_load_save()
 	_apply_lang()
 	_setup_audio()
 	state = "menu"
 	for i in 8:
 		var pl := AudioStreamPlayer.new()
-		pl.volume_db = -6.0
+		pl.volume_db = -1.0
 		add_child(pl)
 		players.append(pl)
 	_parse_args()
@@ -82,6 +91,89 @@ func _parse_args() -> void:
 			_run_bot(a.substr(6))
 		elif a == "--finale":
 			_run_finale_shot()
+		elif a.begins_with("--audiotest="):
+			_run_audio_test(a.substr(12))
+
+func _wav_header(n: int, ch: int, rate: int, bits: int) -> PackedByteArray:
+	var h := PackedByteArray()
+	h.resize(44)
+	h.encode_u32(0, 0x46464952)
+	h.encode_u32(4, 36 + n)
+	h.encode_u32(8, 0x45564157)
+	h.encode_u32(12, 0x20746d66)
+	h.encode_u32(16, 16)
+	h.encode_u16(20, 1)
+	h.encode_u16(22, ch)
+	h.encode_u32(24, rate)
+	h.encode_u32(28, rate * ch * bits / 8)
+	h.encode_u16(32, ch * bits / 8)
+	h.encode_u16(34, bits)
+	h.encode_u32(36, 0x61746164)
+	h.encode_u32(40, n)
+	return h
+
+func _run_audio_test(out_path: String) -> void:
+	at_out = out_path
+	at_cap = AudioEffectCapture.new()
+	at_cap.buffer_length = 6.0
+	AudioServer.add_bus_effect(0, at_cap)
+	at_names = snd.keys()
+	at_names.sort()
+	at_mode = true
+	at_i = 0
+	at_frames = 0
+	print("AUDIOTEST rate=", int(AudioServer.get_mix_rate()), " loaded=", snd.size(), " players=", players.size(), " muted=", muted, " master_db=", AudioServer.get_bus_volume_db(0))
+	for n in at_names:
+		var st: AudioStreamWAV = snd[n]
+		var d: PackedByteArray = st.data
+		var pk := 0
+		var i := 0
+		while i + 1 < d.size():
+			var v: int = d.decode_s16(i)
+			pk = max(pk, abs(v))
+			i += 2
+		print("AUDIOTEST stream ", n, " bytes=", d.size(), " rate=", st.mix_rate, " fmt=", st.format, " peak=", pk, " len=", st.get_length())
+	play_sfx(String(at_names[0]))
+
+func _at_tick() -> void:
+	at_frames += 1
+	if at_cap:
+		for v in at_cap.get_buffer(at_cap.get_frames_available()):
+			at_buf.append(v)
+			at_peak = max(at_peak, abs(v.x))
+	if at_frames % 40 == 0:
+		at_i += 1
+		if at_i < at_names.size():
+			play_sfx(String(at_names[at_i]))
+		else:
+			_at_finish()
+
+func _at_finish() -> void:
+	at_mode = false
+	var rate: int = int(AudioServer.get_mix_rate())
+	var rms := 0.0
+	for v in at_buf:
+		rms += v.x * v.x
+	rms = sqrt(rms / max(1.0, float(at_buf.size())))
+	print("AUDIOTEST frames=", at_buf.size(), " peak=", at_peak, " rms=", rms, " secs=", float(at_buf.size()) / float(rate))
+	var data := PackedByteArray()
+	data.resize(at_buf.size() * 4)
+	for i in at_buf.size():
+		var s16 := int(clamp(at_buf[i].x, -1.0, 1.0) * 32767.0)
+		data.encode_s16(i * 4, s16)
+		data.encode_s16(i * 4 + 2, s16)
+	var f := FileAccess.open(at_out, FileAccess.WRITE)
+	if f == null:
+		print("AUDIOTEST cannot write ", at_out)
+	else:
+		f.store_buffer(_wav_header(data.size(), 2, rate, 16))
+		f.store_buffer(data)
+		f.close()
+		print("AUDIOTEST wrote ", at_out)
+	get_tree().quit()
+
+func v_or(b: PackedVector2Array, i: int) -> float:
+	return b[i].x
 
 func _setup_audio() -> void:
 	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui"]:
@@ -182,11 +274,11 @@ func _hit(pos: Vector2) -> String:
 			return "pause"
 		if _c(pos, 1180, 44, 26):
 			return "restart"
-		if _c(pos, 100, 656, 46):
+		if _c(pos, 100, 672, 46):
 			return "left"
-		if _c(pos, 196, 656, 46):
+		if _c(pos, 196, 672, 46):
 			return "right"
-		if _c(pos, 1198, 658, 54):
+		if _c(pos, 1198, 674, 54):
 			return "jump"
 		return ""
 	if state == "menu":
@@ -194,9 +286,9 @@ func _hit(pos: Vector2) -> String:
 			return "mute"
 		if Rect2(34, 34, 104, 46).has_point(pos):
 			return "lang"
-		if Rect2(400, 430, 480, 96).has_point(pos):
+		if Rect2(400, 452, 480, 92).has_point(pos):
 			return "play"
-		if Rect2(510, 550, 260, 68).has_point(pos):
+		if Rect2(510, 556, 260, 64).has_point(pos):
 			return "levels"
 		return ""
 	if state == "levels":
@@ -285,6 +377,8 @@ func _has(tgt: String) -> bool:
 
 # ------------------------------------------------------------------ update
 func _process(delta: float) -> void:
+	if at_mode:
+		_at_tick()
 	menu_t += delta
 	for k in anim.keys():
 		anim[k] = max(0.0, anim[k] - delta * 5.0)
@@ -339,21 +433,21 @@ func _draw_menu() -> void:
 	_draw_menu_hero()
 	# logo
 	if logo:
-		var lw: float = 860.0 * (1.0 + 0.008 * sin(menu_t * 1.3))
+		var lw: float = 520.0 * (1.0 + 0.006 * sin(menu_t * 1.3))
 		var lh: float = lw * float(logo.get_height()) / float(logo.get_width())
 		var lx: float = 640.0 - lw * 0.5
-		var ly: float = 96.0
-		draw_texture_rect(logo, Rect2(lx + 3, ly + 6, lw, lh), false, Color(0, 0, 0, 0.35))
+		var ly: float = 52.0
+		draw_texture_rect(logo, Rect2(lx + 3, ly + 8, lw, lh), false, Color(0, 0, 0, 0.45))
 		draw_texture_rect(logo, Rect2(lx, ly, lw, lh), false, Color(1, 1, 1, 1))
-		draw_string(f_reg, Vector2(0, 96.0 + lh + 34.0), L("tagline"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, C_MUTED)
+		draw_string(f_reg, Vector2(0, ly + lh + 36.0), L("tagline"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, C_MUTED)
 	# start button
 	var label := L("play") if unlocked <= 1 else L("continue") % unlocked
-	_draw_pill(Rect2(400, 430, 480, 96), label, "play", 34 if lang == "en" else 38, true)
-	_draw_pill(Rect2(510, 550, 260, 68), L("levels"), "levels", 26 if lang == "en" else 30, false)
+	_draw_pill(Rect2(400, 452, 480, 92), label, "play", 34 if lang == "en" else 38, true)
+	_draw_pill(Rect2(510, 556, 260, 64), L("levels"), "levels", 26 if lang == "en" else 30, false)
 	# language + sound
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.3.1", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v0.4", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -511,6 +605,8 @@ func _draw_hud() -> void:
 	draw_arc(Vector2(1180, 44), 22.0, 0.0, TAU, 36, Color(1, 1, 1, 0.14), 2.0)
 	draw_arc(Vector2(1180, 44), 9.0, -2.4, 2.2, 18, C_TEXT, 2.6)
 	draw_colored_polygon(PackedVector2Array([Vector2(1180, 31), Vector2(1174, 40), Vector2(1186, 40)]), C_TEXT)
+	draw_rect(Rect2(0, 600, 1280, 120), Color(0.031, 0.039, 0.078, 0.62), true)
+	draw_rect(Rect2(0, 600, 1280, 3), Color(0.243, 0.290, 0.463, 0.55), true)
 	_draw_controls()
 	# intro card
 	if intro_t > 0.0:
@@ -522,10 +618,10 @@ func _draw_hud() -> void:
 			draw_string(f_reg, Vector2(0, 470), L("hint"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, a))
 
 func _draw_controls() -> void:
-	_draw_arrow_btn(Vector2(100, 656), -1.0, anim.get("left", 0.0))
-	_draw_arrow_btn(Vector2(196, 656), 1.0, anim.get("right", 0.0))
+	_draw_arrow_btn(Vector2(100, 672), -1.0, anim.get("left", 0.0))
+	_draw_arrow_btn(Vector2(196, 672), 1.0, anim.get("right", 0.0))
 	var ja: float = anim.get("jump", 0.0)
-	var c := Vector2(1198, 658)
+	var c := Vector2(1198, 674)
 	draw_circle(c, 46.0, Color(1, 1, 1, 0.055 + ja * 0.10))
 	draw_arc(c, 46.0, 0.0, TAU, 48, Color(1, 1, 1, 0.16 + ja * 0.2), 2.5)
 	var g := C_TEXT if ja < 0.5 else C_GOLD

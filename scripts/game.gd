@@ -276,6 +276,7 @@ func _step_player(dt: float) -> void:
 		p["sy"] = 1.0 - 0.26 * impact
 		if impact > 0.25:
 			_puff(p["pos"] + Vector2(PW * 0.5, PH), int(4 + 6 * impact), Color(0.62, 0.68, 0.86, 0.45), 90.0)
+			parts.append({"pos": p["pos"] + Vector2(PW * 0.5, PH), "vel": Vector2.ZERO, "life": 0.26, "max": 0.26, "s": 6.0 + 10.0 * impact, "col": Color(0.62, 0.70, 0.92, 0.55), "kind": "ring", "rot": 0.0, "spin": 0.0, "grav": 0.0})
 			shake = max(shake, 0.12 * impact)
 			_sfx("land")
 	if landed:
@@ -285,6 +286,14 @@ func _step_player(dt: float) -> void:
 	p["sx"] = lerp(p["sx"], 1.0, dt * 11.0)
 	p["sy"] = lerp(p["sy"], 1.0, dt * 11.0)
 	p["lean"] = lerp(p["lean"], clamp(p["vel"].x / SPEED, -1.0, 1.0) * 0.13, dt * 9.0)
+	var dust_t: float = float(p.get("dust_t", 0.0)) - dt
+	if p["ground"] and abs(p["vel"].x) > 90.0:
+		if dust_t <= 0.0:
+			dust_t = 0.12
+			_puff(p["pos"] + Vector2(PW * 0.5 - p["face"] * 8.0, PH - 2.0), 1, Color(0.58, 0.64, 0.84, 0.30), 26.0)
+	else:
+		dust_t = 0.0
+	p["dust_t"] = dust_t
 	p["blink"] -= dt
 	if p["blink"] < -0.12:
 		p["blink"] = randf_range(1.8, 4.2)
@@ -983,6 +992,12 @@ func _draw_door() -> void:
 		var f := float(i) / 6.0
 		draw_rect(Rect2(r.position + Vector2(4, 4 + f * (r.size.y - 8.0)), Vector2(r.size.x - 8.0, (r.size.y - 8.0) / 6.0 + 1.0)),
 			Color(C_MINT.r, C_MINT.g, C_MINT.b, (0.18 + 0.22 * pulse) * (1.0 - f * 0.5) * a), true)
+	# rising sparks
+	for i in 7:
+		var k: float = fmod(t * 0.55 + float(i) * 0.143, 1.0)
+		var px: float = r.position.x + 8.0 + fmod(float(i) * 47.0, r.size.x - 16.0)
+		var py: float = r.end.y - 6.0 - k * (r.size.y - 12.0)
+		draw_circle(Vector2(px, py), 1.6 + (1.0 - k) * 1.4, Color(C_MINT.r, C_MINT.g, C_MINT.b, (1.0 - k) * 0.55 * a))
 	# arch outline
 	draw_arc(c + Vector2(0, -sz.y * 0.5 + sz.x * 0.5), sz.x * 0.5 - 2.0, PI, TAU, 20, Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9 * a), 3.0)
 	draw_line(r.position + Vector2(3, sz.y * 0.5 - sz.x * 0.5), r.position + Vector2(3, r.size.y - 3), Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9 * a), 3.0)
@@ -1029,7 +1044,15 @@ func _draw_player() -> void:
 	draw_line(scarf_b, scarf_c, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8), 3.5)
 	draw_circle(scarf_c, 2.0, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.8))
 
-	draw_set_transform(c + Vector2(0, -PH * 0.5), p["lean"], Vector2(sx, sy))
+	var spd: float = abs(p["vel"].x)
+	var bob: float = 0.0
+	if p["ground"] and spd > 20.0:
+		bob = abs(sin(p["walk"] * 0.5)) * 2.4 * clamp(spd / SPEED, 0.0, 1.0)
+	var swing: float = sin(p["walk"] * 0.5) * 4.2 * clamp(spd / SPEED, 0.0, 1.0)
+	# arms
+	rr(Rect2(Vector2(-PW * 0.5 - 5.0, -8.0 + swing), Vector2(6.0, 12.0)), 3.0, Color(0.93, 0.86, 0.72))
+	rr(Rect2(Vector2(PW * 0.5 - 1.0, -8.0 - swing), Vector2(6.0, 12.0)), 3.0, Color(0.93, 0.86, 0.72))
+	draw_set_transform(c + Vector2(0, -PH * 0.5 + bob), p["lean"], Vector2(sx, sy))
 	# body
 	rr(Rect2(Vector2(-PW * 0.5, -PH * 0.5), Vector2(PW, PH)), 8.0, C_CREAM)
 	# helmet shade
