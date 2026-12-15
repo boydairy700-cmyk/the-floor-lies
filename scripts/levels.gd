@@ -367,6 +367,24 @@ static func all() -> Array:
 		],
 	})
 
+	# ---------------------------------------------------------------- 20
+	out.append({
+		"name": "المفتاح",
+		"name_en": "The Switch",
+		"taunt": "الأرض هنا لا تحمل أحداً. لكن هناك زر.",
+		"taunt_en": "The floor here holds no one. There is a button.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(29, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 12, 1), Rect2(20, 17, 12, 1)],
+		"crumble": [],
+		"vanish": [],
+		"spikes": [],
+		"traps": [
+			{"type": "plate", "rect": Rect2(8, 16, 2, 1), "bridge": Rect2(12, 17, 8, 1), "hold": 4.2},
+			{"type": "spike_up", "rect": Rect2(25, 16, 2, 1), "trigger_x": 23.0, "warn": 0.5, "hold": 1.2},
+		],
+	})
+
 	# ---------------------------------------------------------------- 21
 	out.append({
 		"name": "الحقيقة",

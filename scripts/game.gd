@@ -186,6 +186,9 @@ func load_level(idx: int, keep_deaths := true) -> void:
 			nt["pos"] = nfrom * T
 		if nt["type"] == "arrow":
 			nt["timer"] = float(nt["first"])
+		if nt["type"] == "plate":
+			nt["timer"] = 0.0
+			nt["was_up"] = false
 		if nt["type"] == "dog":
 			nt["dpos"] = Vector2.ZERO
 			nt["dvel"] = Vector2.ZERO
@@ -612,6 +615,33 @@ func _step_traps(dt: float) -> void:
 									tiles[kk]["solid"] = false
 									tiles[kk]["kind"] = "crumble"
 									tiles[kk]["st"] = 0.3
+			"plate":
+				var prc: Rect2 = tr["rect"]
+				var pad := Rect2(prc.position * T, prc.size * T)
+				var standing := Rect2(p["pos"], Vector2(PW, PH)).intersects(pad)
+				if standing:
+					tr["timer"] = float(tr["hold"])
+				else:
+					tr["timer"] = max(0.0, float(tr["timer"]) - dt)
+				var up: bool = float(tr["timer"]) > 0.0
+				if up and not bool(tr["was_up"]):
+					_sfx("stone_slide")
+					shake = max(shake, 0.12)
+				tr["was_up"] = up
+				var br: Rect2 = tr["bridge"]
+				for by in range(int(br.position.y), int(br.position.y + br.size.y)):
+					for bx in range(int(br.position.x), int(br.position.x + br.size.x)):
+						var bk := Vector2i(bx, by)
+						if up:
+							if not tiles.has(bk):
+								tiles[bk] = {"kind": "bridge", "solid": true, "st": 0.0, "off": Vector2.ZERO, "vy": 0.0, "a": 0.0, "seed": randf() * 6.283}
+							tiles[bk]["solid"] = true
+							tiles[bk]["a"] = min(1.0, float(tiles[bk]["a"]) + dt * 7.0)
+						elif tiles.has(bk):
+							tiles[bk]["solid"] = false
+							tiles[bk]["a"] = max(0.0, float(tiles[bk]["a"]) - dt * 5.0)
+							if float(tiles[bk]["a"]) <= 0.0:
+								tiles.erase(bk)
 			"dog":
 				if not tr["fired"] and px > float(tr["trigger_x"]) * T:
 					tr["fired"] = true
@@ -1164,7 +1194,7 @@ func _draw_tiles() -> void:
 			continue
 		var base: Vector2 = Vector2(k.x * T, k.y * T) + tl["off"]
 		match tl["kind"]:
-			"solid", "crumble", "vanish":
+			"solid", "crumble", "vanish", "bridge":
 				var shakeoff := Vector2.ZERO
 				if tl["st"] > 0.0 and tl["st"] < 0.38:
 					shakeoff = Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
@@ -1180,6 +1210,10 @@ func _draw_tiles() -> void:
 				body = body.lightened(tint) if tint > 0.0 else body.darkened(-tint)
 				body.a = a
 				draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(T - 2, T - 2)), body, true)
+				if tl["kind"] == "bridge":
+					body = Color(0.20, 0.17, 0.15)
+					draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(T - 4, T - 4)), Color(0.10, 0.09, 0.08, a), true)
+					draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(T - 4, 3)), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, a * 0.75), true)
 				var lip: Color = wlip.lerp(wlip2, 0.5 + 0.5 * sin(tl["seed"]))
 				lip.a = a * 0.95
 				draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(T - 2, 3)), lip, true)
@@ -1277,6 +1311,16 @@ func _draw_traps_front() -> void:
 				else:
 					var tr2 := Vector2(randf_range(-1.5, 1.5), 0.0) if tr["state"] == "warn" else Vector2.ZERO
 					_draw_spike_band(Rect2(rc2.position * T + tr2, rc2.size * T), true)
+			"plate":
+				var prc: Rect2 = tr["rect"]
+				var pad := Rect2(prc.position * T + Vector2(3, T - 9), Vector2(prc.size.x * T - 6, 7))
+				var lit: float = clamp(float(tr["timer"]) / 0.4, 0.0, 1.0)
+				draw_rect(Rect2(pad.position + Vector2(0, 3), pad.size), Color(0, 0, 0, 0.45), true)
+				draw_rect(pad, Color(0.16, 0.14, 0.12).lerp(Color(0.85, 0.62, 0.26), lit), true)
+				draw_rect(Rect2(pad.position, Vector2(pad.size.x, 2.0)), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.55 + 0.45 * lit), true)
+				for i in 3:
+					var gx: float = pad.position.x + pad.size.x * (float(i) + 0.5) / 3.0
+					draw_circle(Vector2(gx, pad.position.y - 3.0), 2.0, Color(1.0, 0.8, 0.4, 0.25 + 0.6 * lit))
 			"dog":
 				if tr["fired"]:
 					var dp: Vector2 = tr["dpos"]
@@ -1490,6 +1534,15 @@ func _dog_tex(i: int) -> Texture2D:
 	var tx: Texture2D = load("res://img/dog/dog_%d.png" % i)
 	dog_tex[i] = tx
 	return tx
+
+func bridge_up(idx: int) -> bool:
+	var n := 0
+	for tr in traps:
+		if tr["type"] == "plate":
+			if n == idx:
+				return float(tr["timer"]) > 0.0
+			n += 1
+	return false
 
 func dog_x() -> float:
 	for tr in traps:

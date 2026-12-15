@@ -127,6 +127,10 @@ func _parse_args() -> void:
 		elif a == "--validate":
 			_run_validate()
 			return
+		elif a.begins_with("--puzzleshot="):
+			shots_dir = a.substr(13)
+			_run_puzzleshot()
+			return
 		elif a.begins_with("--chaseshot="):
 			shots_dir = a.substr(12)
 			_run_chaseshot()
@@ -1140,6 +1144,34 @@ func _run_chaseshot() -> void:
 	state = "levels"
 	await get_tree().create_timer(0.5).timeout
 	await _cap("lv_grid")
+	get_tree().quit()
+
+func _run_puzzleshot() -> void:
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	await get_tree().create_timer(0.5).timeout
+	start_level(20)
+	demo_dir = 1.0
+	while game.p["pos"].x < 340.0:
+		await get_tree().process_frame
+	demo_dir = 0.0
+	for i in 4:
+		await get_tree().create_timer(0.18).timeout
+		print("PUZZLE press px=%.0f bridge=%s" % [game.p["pos"].x, str(game.bridge_up(0))])
+		await _cap("puzzle_press_%d" % i)
+	demo_dir = 1.0
+	for i in 10:
+		var t0 := 0.0
+		while t0 < 0.24:
+			await get_tree().process_frame
+			t0 += get_process_delta_time()
+			if game.p["ground"] and not game.floor_ahead(0.8):
+				demo_jump = true
+			else:
+				demo_jump = false
+		print("PUZZLE run px=%.0f st=%s" % [game.p["pos"].x, game.state])
+		await _cap("puzzle_run_%02d" % i)
+		if game.state != "play":
+			break
 	get_tree().quit()
 
 func _run_worldshots() -> void:
