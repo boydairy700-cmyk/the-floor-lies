@@ -33,6 +33,7 @@ const COLOURS := ["amber", "orange", "lime", "cyan", "pink"]
 var lang := "en"
 var logo: Texture2D
 var art: Texture2D
+var art_card: Texture2D
 var load_t := 0.0
 var intro_t := 0.0
 var press := {}          # finger index -> target id
@@ -73,7 +74,8 @@ func _ready() -> void:
 	f_en_bold = load("res://fonts_en/NotoSans-Bold.ttf")
 	f_en_x = load("res://fonts_en/NotoSans-Black.ttf")
 	logo = load("res://img/logo_wordmark.png")
-	art = load("res://img/logo_art.jpg")
+	art = load("res://img/load_bg.jpg")
+	art_card = load("res://img/load_card.png")
 	vignette = load("res://img/vignette.png")
 	var gl := CanvasLayer.new()
 	gl.layer = -1
@@ -486,6 +488,7 @@ func _has(tgt: String) -> bool:
 
 # ------------------------------------------------------------------ update
 func _process(delta: float) -> void:
+	_sync_stretch()
 	if state == "load":
 		load_t += delta
 		if load_t > 1.7:
@@ -518,29 +521,59 @@ func _process(delta: float) -> void:
 		game.set_lang(lang)
 	queue_redraw()
 
+# The game is a fixed 1280x720 canvas; on a tall phone that leaves black side bars.
+# The loading screen is the one screen that must fill the frame, so it alone
+# switches the window to a full-bleed viewport and back.
+var stretch_full := false
+
+func _sync_stretch() -> void:
+	var want: bool = state == "load"
+	if want == stretch_full:
+		return
+	stretch_full = want
+	var w := get_window()
+	if w:
+		w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND if want else Window.CONTENT_SCALE_ASPECT_KEEP
+
 # ------------------------------------------------------------------ draw
 func _draw_loading() -> void:
 	var k: float = clamp(load_t / 1.7, 0.0, 1.0)
+	var a: float = min(1.0, k * 3.0)
+	var vw: float = get_viewport_rect().size.x
+	var cx: float = vw * 0.5
+	draw_rect(Rect2(0, 0, vw, 720), Color(0.045, 0.030, 0.020), true)
 	if art:
-		var iw: float = float(art.get_width())
-		var ih: float = float(art.get_height())
-		var sc: float = (760.0 / ih) * (1.0 + 0.04 * k)
-		var w: float = iw * sc
-		var h: float = ih * sc
-		var a: float = min(1.0, k * 3.0)
-		draw_texture_rect(art, Rect2(640.0 - w * 0.5, 352.0 - h * 0.5, w, h), false, Color(1, 1, 1, a))
-	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.02, 0.03, 0.35 * (1.0 - k)), true)
+		var bsc: float = 1.0 + 0.05 * k
+		var bw: float = vw * bsc
+		var bh: float = 720.0 * bsc
+		draw_texture_rect(art, Rect2(cx - bw * 0.5, 360.0 - bh * 0.5, bw, bh), false, Color(1, 1, 1, a))
+	if art_card:
+		var ch: float = 690.0 * (1.0 + 0.02 * k)
+		var cw: float = ch * float(art_card.get_width()) / float(art_card.get_height())
+		draw_texture_rect(art_card, Rect2(cx - cw * 0.5, 336.0 - ch * 0.5, cw, ch), false, Color(1, 1, 1, a))
+	# dark base under the progress line, and a soft darkening of the frame edges
+	var gi := 12
+	for i in gi:
+		var f: float = float(i) / float(gi)
+		var al: float = 0.62 * (f * f)
+		draw_rect(Rect2(0, 566.0 + f * 154.0, vw, 14.0), Color(0.02, 0.015, 0.012, al), true)
+	for i in 6:
+		var f2: float = float(i) / 6.0
+		var e: float = 0.30 * (1.0 - f2) * (1.0 - f2)
+		draw_rect(Rect2(f2 * 96.0, 0, 16.0, 720), Color(0.01, 0.01, 0.012, e), true)
+		draw_rect(Rect2(vw - f2 * 96.0 - 16.0, 0, 16.0, 720), Color(0.01, 0.01, 0.012, e), true)
+	draw_rect(Rect2(0, 0, vw, 720), Color(0.02, 0.02, 0.03, 0.26 * (1.0 - k)), true)
 	# gold progress line
 	var bw := 420.0
-	var bx := 640.0 - bw * 0.5
-	var by := 640.0
+	var bx := cx - bw * 0.5
+	var by := 652.0
 	draw_rect(Rect2(bx, by, bw, 3.0), Color(1, 1, 1, 0.10), true)
 	draw_rect(Rect2(bx, by, bw * k, 3.0), Color(1.0, 0.80, 0.45, 0.95), true)
 	for i in 3:
 		var r: float = fmod(k * 3.0 + float(i) * 0.33, 1.0)
 		draw_circle(Vector2(bx + bw * r, by - 22.0), 2.2, Color(1.0, 0.82, 0.5, 0.5))
 	draw_string(f_reg, Vector2(0, by + 34.0), "LOADING" if lang == "en" else "جار التحميل",
-		HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 18, Color(1, 1, 1, 0.45))
+		HORIZONTAL_ALIGNMENT_CENTER, vw, 18, Color(1, 1, 1, 0.45))
 
 func _draw() -> void:
 	if state == "load":
@@ -592,7 +625,7 @@ func _draw_menu() -> void:
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
 	_draw_music(Vector2(1216, 132))
-	draw_string(f_reg, Vector2(0, 690), "v1.2", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v1.3", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -1048,6 +1081,13 @@ func _run_validate() -> void:
 
 func _run_loadshot() -> void:
 	DirAccess.make_dir_recursive_absolute(shots_dir)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--winsize="):
+			var wh := a.substr(10).split("x")
+			if wh.size() == 2:
+				get_window().size = Vector2i(int(wh[0]), int(wh[1]))
+				await get_tree().process_frame
+				await get_tree().process_frame
 	state = "load"
 	load_t = 0.0
 	await get_tree().create_timer(0.6).timeout
@@ -1109,4 +1149,4 @@ func _cap(name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	var p := "%s/%s.png" % [shots_dir, name]
 	img.save_png(p)
-	print("cap ", p)
+	print("cap ", p, " window=", get_window().size, " vp=", get_viewport_rect().size, " img=", img.get_size())
