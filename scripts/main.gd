@@ -127,6 +127,10 @@ func _parse_args() -> void:
 		elif a == "--validate":
 			_run_validate()
 			return
+		elif a.begins_with("--chaseshot="):
+			shots_dir = a.substr(12)
+			_run_chaseshot()
+			return
 		elif a.begins_with("--loadshot="):
 			shots_dir = a.substr(11)
 			_run_loadshot()
@@ -225,7 +229,10 @@ func v_or(b: PackedVector2Array, i: int) -> float:
 	return b[i].x
 
 func _setup_audio() -> void:
-	for n in ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui", "saw", "foot_a", "foot_b", "die_fall", "die_spike", "die_trap", "die_arrow", "lose", "win_big"]:
+	var names := ["jump", "land", "die", "win", "warn", "spike", "slam", "crack", "doorrun", "swap", "fake", "shoot", "slide", "ui", "saw", "foot_a", "foot_b", "die_fall", "die_spike", "die_trap", "die_arrow", "lose", "win_big",
+		"saw_grind", "knife_fall", "wall_drop", "spike_tick", "arrow_shot", "stone_slide", "creak", "swap_whoosh",
+		"dog_bark", "dog_growl"]
+	for n in names:
 		var path := "res://audio/%s.wav" % n
 		var st = load(path)
 		if st != null:
@@ -234,7 +241,7 @@ func _setup_audio() -> void:
 			push_warning("audio missing: " + path)
 	AudioServer.set_bus_mute(0, false)
 	AudioServer.set_bus_volume_db(0, 0.0)
-	print("AUDIO loaded=", snd.size(), "/23")
+	print("AUDIO loaded=", snd.size(), "/", names.size())
 
 func _apply_lang() -> void:
 	if lang == "ar":
@@ -268,6 +275,22 @@ func sfx_gap(name: String) -> float:
 		return 0.30
 	if name.begins_with("die"):
 		return 0.7
+	if name == "dog_bark":
+		return 0.9
+	if name == "dog_growl":
+		return 0.8
+	if name == "spike_tick":
+		return 0.5
+	if name == "arrow_shot":
+		return 0.35
+	if name == "stone_slide":
+		return 0.6
+	if name == "swap_whoosh":
+		return 0.4
+	if name == "creak":
+		return 0.7
+	if name == "wall_drop":
+		return 0.6
 	if name == "ui":
 		return 0.05
 	return 0.12
@@ -625,7 +648,7 @@ func _draw_menu() -> void:
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
 	_draw_music(Vector2(1216, 132))
-	draw_string(f_reg, Vector2(0, 690), "v1.3", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v1.4", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -1094,6 +1117,29 @@ func _run_loadshot() -> void:
 	await _cap("load_a")
 	await get_tree().create_timer(0.75).timeout
 	await _cap("load_b")
+	get_tree().quit()
+
+func _run_chaseshot() -> void:
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	await get_tree().create_timer(0.5).timeout
+	start_level(19)
+	demo_dir = 1.0
+	for i in 22:
+		var t0 := 0.0
+		while t0 < 0.28:
+			await get_tree().process_frame
+			t0 += get_process_delta_time()
+			if game.p["ground"] and not game.floor_ahead(0.8):
+				demo_jump = true
+			else:
+				demo_jump = false
+		print("CHASE i=%d px=%.0f dog=%.0f st=%s" % [i, game.p["pos"].x, game.dog_x(), game.state])
+		await _cap("chase_%02d" % i)
+		if game.state != "play":
+			break
+	state = "levels"
+	await get_tree().create_timer(0.5).timeout
+	await _cap("lv_grid")
 	get_tree().quit()
 
 func _run_worldshots() -> void:

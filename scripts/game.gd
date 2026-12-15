@@ -12,6 +12,8 @@ const SPEED := 268.0
 const ACCEL := 2700.0
 const FRIC := 3400.0
 const JUMP_V := -700.0
+const DOG_W := 96.0
+const DOG_H := 60.0
 const MAX_FALL := 1050.0
 const COYOTE := 0.09
 const BUFFER := 0.12
@@ -184,7 +186,15 @@ func load_level(idx: int, keep_deaths := true) -> void:
 			nt["pos"] = nfrom * T
 		if nt["type"] == "arrow":
 			nt["timer"] = float(nt["first"])
+		if nt["type"] == "dog":
+			nt["dpos"] = Vector2.ZERO
+			nt["dvel"] = Vector2.ZERO
+			nt["leg"] = 0.0
+			nt["bark_t"] = 0.0
+			nt["home_y"] = float(nt["row"]) * T - DOG_H
 		traps.append(nt)
+	for i in 6:
+		_dog_tex(i)
 	var sp: Vector2i = data["spawn"]
 	p = {
 		"pos": Vector2(sp.x * T + (T - PW) * 0.5, sp.y * T + (T - PH)),
@@ -602,6 +612,47 @@ func _step_traps(dt: float) -> void:
 									tiles[kk]["solid"] = false
 									tiles[kk]["kind"] = "crumble"
 									tiles[kk]["st"] = 0.3
+			"dog":
+				if not tr["fired"] and px > float(tr["trigger_x"]) * T:
+					tr["fired"] = true
+					tr["dpos"] = Vector2(float(tr["from"]) * T, float(tr["home_y"]))
+					tr["dvel"] = Vector2(float(tr["speed"]), 0.0)
+					tr["leg"] = 0.0
+					tr["bark_t"] = 0.5
+					shake = max(shake, 0.3)
+					_sfx("dog_bark")
+				if tr["fired"]:
+					var dp: Vector2 = tr["dpos"]
+					var dv: Vector2 = tr["dvel"]
+					tr["leg"] = float(tr["leg"]) + dt * 14.0
+					dv.y += GRAV * 0.92 * dt
+					var dfeet: float = dp.y + DOG_H
+					var wall := Vector2i(int(floor((dp.x + DOG_W + 4.0) / T)), int(floor((dfeet - 10.0) / T)))
+					var dnx: float = dp.x + dv.x * dt
+					if tiles.has(wall) and tiles[wall]["solid"]:
+						dnx = dp.x
+					dp.x = dnx
+					dp.y += dv.y * dt
+					var dgx := Vector2i(int(floor((dp.x + DOG_W * 0.5) / T)), int(floor((dp.y + DOG_H + 2.0) / T)))
+					var dground := false
+					if dv.y >= 0.0 and tiles.has(dgx) and tiles[dgx]["solid"] and dp.y + DOG_H >= dgx.y * T - 2.0:
+						dp.y = dgx.y * T - DOG_H
+						dv.y = 0.0
+						dground = true
+					if dground:
+						var dahead := Vector2i(int(floor((dp.x + DOG_W + 40.0) / T)), int(floor((dp.y + DOG_H + 6.0) / T)))
+						if not (tiles.has(dahead) and tiles[dahead]["solid"]):
+							dv.y = JUMP_V * 1.12
+					tr["dpos"] = dp
+					tr["dvel"] = dv
+					tr["hz"] = [Rect2(dp + Vector2(12.0, 4.0), Vector2(DOG_W - 24.0, DOG_H - 6.0))]
+					tr["bark_t"] = float(tr["bark_t"]) - dt
+					if float(tr["bark_t"]) <= 0.0:
+						tr["bark_t"] = randf_range(0.95, 1.6)
+						_sfx("dog_growl")
+					if dp.y > 900.0:
+						tr["dpos"] = Vector2(dp.x, float(tr["home_y"]))
+						tr["dvel"] = Vector2(float(tr["speed"]), 0.0)
 			"door_run":
 				if not tr["fired"] and px > tr["trigger_x"] * T:
 					tr["fired"] = true
@@ -1226,6 +1277,15 @@ func _draw_traps_front() -> void:
 				else:
 					var tr2 := Vector2(randf_range(-1.5, 1.5), 0.0) if tr["state"] == "warn" else Vector2.ZERO
 					_draw_spike_band(Rect2(rc2.position * T + tr2, rc2.size * T), true)
+			"dog":
+				if tr["fired"]:
+					var dp: Vector2 = tr["dpos"]
+					draw_set_transform(Vector2(dp.x + DOG_W * 0.5, dp.y + DOG_H + 2.0), 0.0, Vector2(1.0, 0.18))
+					draw_circle(Vector2.ZERO, DOG_W * 0.42, Color(0.0, 0.0, 0.0, 0.45))
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+					var tex: Texture2D = _dog_tex(int(float(tr["leg"]) * 0.55) % 6)
+					if tex:
+						draw_texture_rect(tex, Rect2(dp.x, dp.y - 4.0, DOG_W, 64.0), false, Color(1.0, 1.0, 1.0, 1.0))
 			"fake_door":
 				for hz in tr["hz"]:
 					_draw_spike_band(hz, false)
@@ -1422,6 +1482,27 @@ func rr(rect: Rect2, rad: float, col: Color) -> void:
 	draw_colored_polygon(pts, col)
 
 # ------------------------------------------------------------------- audio
+var dog_tex := {}
+
+func _dog_tex(i: int) -> Texture2D:
+	if dog_tex.has(i):
+		return dog_tex[i]
+	var tx: Texture2D = load("res://img/dog/dog_%d.png" % i)
+	dog_tex[i] = tx
+	return tx
+
+func dog_x() -> float:
+	for tr in traps:
+		if tr["type"] == "dog" and tr["fired"]:
+			return float((tr["dpos"] as Vector2).x)
+	return -1.0
+
+func floor_ahead(dx_tiles: float) -> bool:
+	var fx: float = p["pos"].x + PW * 0.5 + dx_tiles * T
+	var fy: float = p["pos"].y + PH + 6.0
+	var k := Vector2i(int(floor(fx / T)), int(floor(fy / T)))
+	return tiles.has(k) and tiles[k]["solid"]
+
 func _sfx(name: String, db: float = -1.0) -> void:
 	var n: Node = get_parent()
 	while n != null and not n.has_method("play_sfx"):
