@@ -1,6 +1,5 @@
 // floorlies-relay - room relay for The Floor Lies online co-op.
 // One Durable Object per room code, two seats, messages relayed to the peer.
-// Not deployed. Deploy steps and the free-tier maths are in README.md.
 
 export default {
   async fetch(request, env) {
@@ -21,10 +20,7 @@ export default {
 export class Room {
   constructor(state, env) {
     this.state = state;
-    this.seats = [];          // up to two WebSockets
-    this.state.blockConcurrencyWhile(async () => {
-      this.seats = (await this.state.storage.get("seats")) || [];
-    });
+    this.seats = [];
   }
 
   async fetch(request) {
@@ -38,7 +34,7 @@ export class Room {
     }
     const seat = this.seats.length;
     this.seats.push(server);
-    server.send(JSON.stringify({ t: "hello", seat, peer: this.seats.length === 2 }));
+    server.send(JSON.stringify({ t: "hello", seat: seat, peer: this.seats.length === 2 }));
     if (this.seats.length === 2) this.broadcast({ t: "peer", joined: true }, server);
 
     server.addEventListener("message", (msg) => {

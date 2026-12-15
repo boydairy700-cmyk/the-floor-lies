@@ -117,6 +117,10 @@ func _ready() -> void :
 	voice_player.volume_db = 0.0
 	add_child(voice_player)
 	_play_music_for(2)
+	if not Input.joy_connection_changed.is_connected(_on_joy_conn):
+		Input.joy_connection_changed.connect(_on_joy_conn)
+	for d in Input.get_connected_joypads():
+		_on_joy_conn(d, true)
 	_parse_args()
 
 func _parse_args() -> void :
@@ -150,8 +154,20 @@ func _parse_args() -> void :
 		elif a == "--parity":
 			_run_parity()
 			return
+		elif a.begins_with("--srcshot="):
+			_run_srcshot(a.substr(10))
+			return
+		elif a == "--joytest":
+			_run_joytest()
+			return
 		elif a == "--coopcheck":
 			_run_coopcheck()
+			return
+		elif a.begins_with("--coopclip="):
+			shots_dir = a.substr(11)
+			clip_stages = [0, 1]
+			clip_budget = 26.0
+			_run_coopplay(shots_dir)
 			return
 		elif a.begins_with("--coopplay="):
 			shots_dir = a.substr(12)
@@ -469,12 +485,32 @@ func _input(event: InputEvent) -> void :
 				_press_action(tgt)
 		else:
 			press.erase(idx)
-	elif event is InputEventKey and event.pressed and not event.echo:
+	elif event is InputEventKey:
 		var k: int = event.keycode
-		if k == KEY_ESCAPE or k == KEY_P:
+		if event.pressed and not event.echo and (k == KEY_ESCAPE or k == KEY_P):
 			_toggle_pause()
-		elif k == KEY_R and state == "play":
+		elif event.pressed and not event.echo and k == KEY_R and state == "play":
 			game.restart()
+		var ktgt: String = _key_target(k)
+		if ktgt != "":
+			if event.pressed and not event.echo:
+				press[100000 + k] = ktgt
+			else:
+				press.erase(100000 + k)
+	elif event is InputEventJoypadButton:
+		var jd: int = event.device
+		if not joy_state.has(jd):
+			joy_state[jd] = {"jump": false, "b_left": false, "b_right": false}
+		match event.button_index:
+			JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_DPAD_UP:
+				joy_state[jd]["jump"] = event.pressed
+			JOY_BUTTON_DPAD_LEFT:
+				joy_state[jd]["b_left"] = event.pressed
+			JOY_BUTTON_DPAD_RIGHT:
+				joy_state[jd]["b_right"] = event.pressed
+	elif event is InputEventJoypadMotion:
+		if event.axis == JOY_AXIS_LEFT_X:
+			joy_axis[event.device] = event.axis_value
 
 func _hit(pos: Vector2) -> String:
 	if Rect2(500, 660, 280, 52).has_point(pos):
@@ -526,6 +562,11 @@ func _hit(pos: Vector2) -> String:
 	if state == "levels":
 		if Rect2(40, 36, 56, 56).has_point(pos):
 			return "back"
+		if mode == "coop":
+			if Rect2(390, 536, 500, 56).has_point(pos):
+				return "src0"
+			if Rect2(390, 606, 500, 56).has_point(pos):
+				return "src1"
 		for i in lv_count():
 			if _level_cell(i).has_point(pos):
 				if lv_open(i):
@@ -636,6 +677,12 @@ func _press_action(tgt: String) -> void :
 			elif tgt.begins_with("coop"):
 				play_sfx("ui")
 				start_level(0)
+			elif tgt == "src0":
+				play_sfx("ui")
+				_cycle_src(0)
+			elif tgt == "src1":
+				play_sfx("ui")
+				_cycle_src(1)
 
 func _toggle_pause() -> void :
 	if state == "play":
@@ -684,9 +731,18 @@ func _process(delta: float) -> void :
 		var l: = _has("left") or demo_dir < -0.1
 		var r: = _has("right") or demo_dir > 0.1
 		var j: = _has("jump") or demo_jump
+		if joy_dev[0] >= 0:
+			var d0: = _joy_dir(joy_dev[0])
+			l = d0 < -0.1
+			r = d0 > 0.1
+			j = _joy_jump(joy_dev[0])
 		game.controls(l, r, j)
 		if mode == "coop":
-			game.controls2(_has("left2"), _has("right2"), _has("jump2"))
+			if joy_dev[1] >= 0:
+				var d1: = _joy_dir(joy_dev[1])
+				game.controls2(d1 < -0.1, d1 > 0.1, _joy_jump(joy_dev[1]))
+			else:
+				game.controls2(_has("left2"), _has("right2"), _has("jump2"))
 		else:
 			game.controls2(false, false, false)
 		if intro_t > 0.0:
@@ -996,6 +1052,8 @@ func _draw_levels() -> void :
 	draw_line(Vector2(560, 146), Vector2(720, 146), Color(accent.r, accent.g, accent.b, 0.4), 2.0)
 	if mode == "coop":
 		draw_string(f_reg, Vector2(0, 172), L("coop_hint"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, C_MUTED)
+		_draw_src_pill(Rect2(390, 536, 500, 56), 0)
+		_draw_src_pill(Rect2(390, 606, 500, 56), 1)
 
 	draw_circle(Vector2(68, 64), 28.0, Color(1, 1, 1, 0.06))
 	draw_arc(Vector2(68, 64), 28.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 2.0)
@@ -1339,6 +1397,11 @@ func _run_coopplay(dir: String) -> void :
 	shots_dir = dir
 	mode = "coop"
 	var lv: Array = LV.coop_all()
+	if clip_stages.size() > 0:
+		var sel: Array = []
+		for k in clip_stages:
+			sel.append(lv[k])
+		lv = sel
 	await get_tree().create_timer(0.4).timeout
 	var bad: = 0
 	var t_all: = 0.0
@@ -1404,7 +1467,7 @@ func _run_coopplay(dir: String) -> void :
 		print("COOPPLAY %2d %s %s %s" % [i + 1, "ok" if ok else "FAIL", d["name_en"], note])
 		if not ok:
 			bad += 1
-		if t_all > 95.0:
+		if t_all > clip_budget:
 			print("COOPPLAY stopped early, time budget")
 			break
 	print("COOPPLAY done, %d failures" % bad)
@@ -1972,3 +2035,202 @@ func _cap(name: String) -> void :
 	var p: = "%s/%s.png" % [shots_dir, name]
 	img.save_png(p)
 	print("cap ", p, " window=", get_window().size, " vp=", get_viewport_rect().size, " img=", img.get_size())
+
+var clip_stages: Array = []
+var clip_budget: float = 95.0
+
+func _run_srcshot(dir: String) -> void :
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(dir)
+	shots_dir = dir
+	mode = "coop"
+	state = "levels"
+	lang = "en"
+	_apply_lang()
+	joy_dev = [3, -1]
+	await get_tree().create_timer(0.9).timeout
+	await _cap("coop_sources_en")
+	lang = "ar"
+	_apply_lang()
+	await get_tree().create_timer(0.4).timeout
+	await _cap("coop_sources_ar")
+	get_tree().quit()
+
+func _run_joytest() -> void :
+	demo_active = false
+	mode = "coop"
+	joy_dev = [1, 2]
+	joy_state.clear()
+	joy_axis.clear()
+	var bad: int = 0
+	var lv: Array = LV.coop_all()
+	game.set_coop(true)
+	game.set_levels(lv)
+	game.load_level(0, false)
+	state = "play"
+	intro_t = 0.0
+	press.clear()
+	await get_tree().create_timer(0.35).timeout
+	# A: pad 1 jumps, pad 2 runs right, and neither drags the other
+	var jb: = InputEventJoypadButton.new()
+	jb.device = 1
+	jb.button_index = JOY_BUTTON_A
+	jb.pressed = true
+	_input(jb)
+	var jm: = InputEventJoypadMotion.new()
+	jm.device = 2
+	jm.axis = JOY_AXIS_LEFT_X
+	jm.axis_value = 1.0
+	_input(jm)
+	var p0: float = game.p["pos"].x
+	var q0: float = game.q["pos"].x
+	var y0: float = game.p["pos"].y
+	var t: = 0.0
+	while t < 0.45:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var a_jump: bool = game.p["pos"].y < y0 - 2.0 or game.p["vel"].y < -50.0
+	var a_p2: bool = game.q["pos"].x > q0 + 3.0
+	var a_p1x: bool = abs(game.p["pos"].x - p0) < 8.0
+	print("JOYTEST A pad1 jump=%s | pad2 right=%s | p1 not dragged=%s" % [a_jump, a_p2, a_p1x])
+	if not (a_jump and a_p2 and a_p1x):
+		bad += 1
+	jb.pressed = false
+	_input(jb)
+	jm.axis_value = 0.0
+	_input(jm)
+	# B: touch must not fight a bound pad
+	var px: float = game.p["pos"].x
+	press[999] = "left"
+	t = 0.0
+	while t < 0.4:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var b_ignored: bool = abs(game.p["pos"].x - px) < 8.0
+	print("JOYTEST B touch ignored while pad bound=%s" % b_ignored)
+	if not b_ignored:
+		bad += 1
+	press.clear()
+	# C: touch still works when no pad is bound
+	joy_dev = [-1, -1]
+	px = game.p["pos"].x
+	press[999] = "left"
+	t = 0.0
+	while t < 0.4:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var c_touch: bool = game.p["pos"].x < px - 3.0
+	print("JOYTEST C touch works unbound=%s" % c_touch)
+	if not c_touch:
+		bad += 1
+	press.clear()
+	# D: keyboard drives P2 in co-op
+	var qx: float = game.q["pos"].x
+	var ke: = InputEventKey.new()
+	ke.keycode = KEY_RIGHT
+	ke.pressed = true
+	_input(ke)
+	t = 0.0
+	while t < 0.4:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var d_kb: bool = game.q["pos"].x > qx + 3.0
+	print("JOYTEST D keyboard moves p2=%s" % d_kb)
+	if not d_kb:
+		bad += 1
+	ke.pressed = false
+	_input(ke)
+	press.clear()
+	# E: a disconnecting pad frees its slot and touch takes over again
+	_on_joy_conn(1, true)
+	_on_joy_conn(2, true)
+	var e_bind: bool = joy_dev[0] == 1 and joy_dev[1] == 2
+	_on_joy_conn(2, false)
+	var e_free: bool = joy_dev[1] == -1
+	print("JOYTEST E autobind=%s release on disconnect=%s" % [e_bind, e_free])
+	if not (e_bind and e_free):
+		bad += 1
+	print("JOYTEST done, %d failures" % bad)
+	get_tree().quit()
+
+var joy_dev: Array = [-1, -1]
+var joy_state: Dictionary = {}
+var joy_axis: Dictionary = {}
+
+func _key_target(k: int) -> String:
+	if state != "play":
+		return ""
+	if mode == "coop":
+		match k:
+			KEY_A:
+				return "left"
+			KEY_D:
+				return "right"
+			KEY_W, KEY_SPACE:
+				return "jump"
+			KEY_LEFT:
+				return "left2"
+			KEY_RIGHT:
+				return "right2"
+			KEY_UP:
+				return "jump2"
+	else:
+		match k:
+			KEY_A, KEY_LEFT:
+				return "left"
+			KEY_D, KEY_RIGHT:
+				return "right"
+			KEY_W, KEY_UP, KEY_SPACE:
+				return "jump"
+	return ""
+
+func _on_joy_conn(device: int, connected: bool) -> void:
+	if connected:
+		for i in 2:
+			if joy_dev[i] == device:
+				return
+		for i in 2:
+			if joy_dev[i] < 0:
+				joy_dev[i] = device
+				return
+	else:
+		for i in 2:
+			if joy_dev[i] == device:
+				joy_dev[i] = -1
+		joy_state.erase(device)
+		joy_axis.erase(device)
+
+func _cycle_src(i: int) -> void:
+	var opts: Array = [-1]
+	for d in Input.get_connected_joypads():
+		opts.append(d)
+	var at: int = opts.find(joy_dev[i])
+	if at < 0:
+		at = 0
+	joy_dev[i] = int(opts[(at + 1) % opts.size()])
+
+func _joy_dir(dev: int) -> float:
+	if dev < 0:
+		return 0.0
+	var x: float = float(joy_axis.get(dev, 0.0))
+	if abs(x) < 0.25:
+		var st: Dictionary = joy_state.get(dev, {})
+		x = (1.0 if bool(st.get("b_right", false)) else 0.0) - (1.0 if bool(st.get("b_left", false)) else 0.0)
+	return signf(x)
+
+func _joy_jump(dev: int) -> bool:
+	if dev < 0:
+		return false
+	var st: Dictionary = joy_state.get(dev, {})
+	return bool(st.get("jump", false))
+
+func _draw_src_pill(r: Rect2, i: int) -> void:
+	var dev: int = joy_dev[i]
+	var nm: String = "P1" if i == 0 else "P2"
+	var txt: String = ""
+	if dev < 0:
+		txt = "%s  %s" % [nm, "TOUCH / KEYS" if lang == "en" else "لمس / مفاتيح"]
+	else:
+		txt = "%s  %s %d" % [nm, "PAD" if lang == "en" else "يد", dev + 1]
+	draw_pill_shape(r, 16.0, Color(0.12, 0.14, 0.22))
+	draw_string(f_bold, Vector2(r.position.x, r.position.y + 37.0), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, C_CREAM)
