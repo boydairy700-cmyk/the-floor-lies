@@ -24,6 +24,9 @@ var unlocked := 1
 var muted := false
 var music_muted := false
 var music: AudioStreamPlayer
+var cap_fx: AudioEffectCapture
+var cap_buf: Array[Vector2] = []
+var cap_out := ""
 var colour := "amber"
 var accent := Color(1.0, 0.78, 0.28)
 const COLOURS := ["amber", "orange", "lime", "cyan", "pink"]
@@ -99,6 +102,7 @@ func _ready() -> void:
 			mt.loop = true
 		music.stream = mt
 		music.play()
+		music.stream_paused = music_muted
 	_parse_args()
 
 func _parse_args() -> void:
@@ -109,6 +113,8 @@ func _parse_args() -> void:
 		if a.begins_with("--shots="):
 			shots_dir = a.substr(8)
 			_run_shots()
+		elif a.begins_with("--cap="):
+			cap_out = a.substr(6)
 		elif a.begins_with("--bot="):
 			_run_bot(a.substr(6))
 		elif a == "--finale":
@@ -869,11 +875,44 @@ func _run_finale_shot() -> void:
 	await _cap("09_pause")
 	get_tree().quit()
 
+func _cap_start() -> void:
+	cap_fx = AudioEffectCapture.new()
+	cap_fx.buffer_length = 30.0
+	AudioServer.add_bus_effect(0, cap_fx)
+	print("CAP start rate=", int(AudioServer.get_mix_rate()))
+
+func _cap_drain() -> void:
+	if cap_fx:
+		for v in cap_fx.get_buffer(cap_fx.get_frames_available()):
+			cap_buf.append(v)
+
+func _cap_write() -> void:
+	var rate: int = int(AudioServer.get_mix_rate())
+	var pk := 0.0
+	for v in cap_buf:
+		pk = max(pk, abs(v.x))
+	var data := PackedByteArray()
+	data.resize(cap_buf.size() * 4)
+	for i in cap_buf.size():
+		var s16 := int(clamp(cap_buf[i].x, -1.0, 1.0) * 32767.0)
+		data.encode_s16(i * 4, s16)
+		data.encode_s16(i * 4 + 2, s16)
+	var f := FileAccess.open(cap_out, FileAccess.WRITE)
+	if f == null:
+		print("CAP cannot write ", cap_out)
+	else:
+		f.store_buffer(_wav_header(data.size(), 2, rate, 16))
+		f.store_buffer(data)
+		f.close()
+		print("CAP wrote ", cap_out, " frames=", cap_buf.size(), " peak=", pk)
+
 func _run_bot(rng_str: String) -> void:
 	var parts := rng_str.split("-")
 	var a := int(parts[0])
 	var b := int(parts[1])
 	demo_active = true
+	if cap_out != "":
+		_cap_start()
 	await get_tree().create_timer(0.2).timeout
 	for i in range(a, b + 1):
 		start_level(i)
@@ -881,6 +920,7 @@ func _run_bot(rng_str: String) -> void:
 		var cleared := false
 		while t0 < 9.0:
 			await get_tree().process_frame
+			_cap_drain()
 			t0 += get_process_delta_time()
 			if state == "play":
 				demo_dir = 1.0
@@ -890,6 +930,8 @@ func _run_bot(rng_str: String) -> void:
 				break
 		demo_jump = false
 		print("BOT level=%d cleared=%s deaths=%d t=%.1f" % [i, str(cleared), game.deaths, t0])
+	if cap_out != "":
+		_cap_write()
 	get_tree().quit()
 
 func _cap(name: String) -> void:

@@ -1148,6 +1148,8 @@ func rr(rect: Rect2, rad: float, col: Color) -> void:
 
 # ------------------------------------------------------------------- audio
 func _sfx(name: String, db: float = -1.0) -> void:
-	var root := get_parent()
-	if root and root.has_method("play_sfx"):
-		root.play_sfx(name, db)
+	var n: Node = get_parent()
+	while n != null and not n.has_method("play_sfx"):
+		n = n.get_parent()
+	if n:
+		n.play_sfx(name, db)
