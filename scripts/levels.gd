@@ -570,6 +570,35 @@ static func all() -> Array:
 			{"type": "spike_up", "rect": Rect2(23, 16, 2, 1), "trigger_x": 21.5, "warn": 0.4, "hold": 1.2}, 
 		], 
 	})
+	# ---------------------------------------------------------------- 33
+	# The one stage with a secret: the exit is behind a wall that only looks
+	# solid, and the door it shows you up on the ledge runs away.
+	out.append({
+		"name": "السرّ", 
+		"name_en": "The Secret", 
+		"taunt": "اتحداك تعرف كيف تطلع من هالمرجلة.", 
+		"taunt_en": "I dare you to find your way out of this level.", 
+		"voice": "secret", 
+		"world": 1, 
+		"spawn": Vector2i(7, 16), 
+		"door": Rect2(1, 15, 1, 2), 
+		"door_reveal": Rect2(0, 13, 5, 4), 
+		"solid": frame() + [
+			Rect2(0, 17, 32, 1), 
+			Rect2(5, 8, 1, 7), 
+			Rect2(18, 12, 14, 1), 
+			Rect2(8, 16, 2, 1), 
+			Rect2(11, 15, 2, 1), 
+			Rect2(14, 14, 3, 1), 
+		], 
+		"secret": [Rect2(5, 15, 1, 2)], 
+		"crumble": [], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [
+			{"type": "fake_door", "rect": Rect2(26, 10, 1, 2), "trigger_x": 22.0, "warn": 0.0}, 
+		], 
+	})
 	return out
 
 # ---------------------------------------------------------------- co-op
@@ -647,13 +676,13 @@ static func coop_all() -> Array:
 		"plates": [
 			{"rect": Rect2(8, 16, 1, 1), "gate": 0}, 
 			{"rect": Rect2(16, 16, 1, 1), "gate": 0, "latch": true}, 
-			{"rect": Rect2(26, 16, 1, 1), "gate": 1, "latch": true}, 
+			{"rect": Rect2(20, 16, 1, 1), "gate": 1, "latch": true}, 
 		], 
 		"ropes": [], 
 		"solve": [
 			{"who": 1, "to": Vector2i(8, 16), "gates": [true, false]}, 
 			{"who": 2, "to": Vector2i(16, 16), "gates": [true, false]}, 
-			{"who": 2, "to": Vector2i(26, 16), "gates": [true, true]}, 
+			{"who": 2, "to": Vector2i(20, 16), "gates": [true, true]}, 
 			{"who": 1, "to": Vector2i(28, 16), "gates": [true, true]}, 
 			{"who": 2, "to": Vector2i(30, 16), "gates": [true, true]}, 
 		], 
@@ -696,7 +725,7 @@ static func coop_all() -> Array:
 		"door": Rect2(28, 15, 1, 2), "door2": Rect2(30, 15, 1, 2), 
 		"solid": frame() + [Rect2(0, 17, 32, 1)], 
 		"crumble": [], "vanish": [], 
-		"spikes": [{"rect": Rect2(10, 16, 2, 1)}, {"rect": Rect2(23, 16, 2, 1)}], 
+		"spikes": [], 
 		"traps": [], 
 		"gates": [Rect2(18, 13, 1, 4)], 
 		"plates": [
@@ -723,7 +752,7 @@ static func coop_all() -> Array:
 		"door": Rect2(28, 15, 1, 2), "door2": Rect2(30, 15, 1, 2), 
 		"solid": frame() + [Rect2(0, 17, 32, 1)], 
 		"crumble": [], "vanish": [], 
-		"spikes": [{"rect": Rect2(14, 16, 2, 1)}], 
+		"spikes": [], 
 		"traps": [], 
 		"gates": [Rect2(12, 13, 1, 4), Rect2(24, 13, 1, 4)], 
 		"plates": [

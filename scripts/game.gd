@@ -115,6 +115,8 @@ var menu_mode: = false
 var lang: = "en"
 var door_alpha: = 1.0
 var door_scale: = 1.0
+var door_reveal: Rect2 = Rect2()
+var reveal_on: = true
 
 var p: Dictionary = {}
 var state: = "play"
@@ -207,6 +209,12 @@ func load_level(idx: int, keep_deaths: = true) -> void :
 	door_vel = Vector2.ZERO
 	door_alpha = 1.0
 	door_scale = 1.0
+	if data.has("door_reveal"):
+		var dr: Rect2 = data["door_reveal"]
+		door_reveal = Rect2(dr.position * T, dr.size * T)
+	else:
+		door_reveal = Rect2()
+	reveal_on = door_reveal.size == Vector2.ZERO
 	state = "play"
 	state_t = 0.0
 	shake = 0.0
@@ -221,6 +229,8 @@ func load_level(idx: int, keep_deaths: = true) -> void :
 		_add_tiles(r, "crumble")
 	for r in data["vanish"]:
 		_add_tiles(r, "vanish")
+	for r in data.get("secret", []):
+		_add_tiles(r, "secret")
 	for s in data["spikes"]:
 		_add_tiles(s["rect"], "spike")
 	for tr in data["traps"]:
@@ -420,6 +430,8 @@ func _process(delta: float) -> void :
 				ctl_jump = sj
 			_step_traps(delta)
 			_step_puzzles(delta)
+			if door_reveal.size != Vector2.ZERO:
+				reveal_on = _on_pad(door_reveal)
 			_step_arrows(delta)
 			_check_hit()
 		"dead":
@@ -953,13 +965,21 @@ func _step_puzzles(dt: float) -> void :
 
 func _apply_gate(i: int, open: bool, dt: float) -> void :
 	var r: Rect2 = gate_rects[i]
-	for y in range(int(r.position.y), int(r.position.y + r.size.y)):
-		for x in range(int(r.position.x), int(r.position.x + r.size.x)):
+	var x0: = int(r.position.x / T)
+	var x1: = int((r.position.x + r.size.x) / T)
+	var y0: = int(r.position.y / T)
+	var y1: = int((r.position.y + r.size.y) / T)
+	for y in range(y0, y1):
+		for x in range(x0, x1):
 			var k: = Vector2i(x, y)
 			if not tiles.has(k):
 				continue
 			var tl: Dictionary = tiles[k]
 			if tl["kind"] != "gate":
+				continue
+			if String(gate_style[i]) == "bridge":
+				tl["solid"] = open
+				tl["a"] = move_toward(float(tl["a"]), 1.0 if open else 0.0, dt * 6.0)
 				continue
 			tl["solid"] = not open
 			tl["off"].y = move_toward(float(tl["off"].y), - T if open else 0.0, dt * 320.0)
@@ -1601,7 +1621,7 @@ func _draw_tiles() -> void :
 			continue
 		var base: Vector2 = Vector2(k.x * T, k.y * T) + tl["off"]
 		match tl["kind"]:
-			"solid", "crumble", "vanish", "bridge":
+			"solid", "crumble", "vanish", "bridge", "secret":
 				var shakeoff: = Vector2.ZERO
 				if tl["st"] > 0.0 and tl["st"] < 0.38:
 					shakeoff = Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
@@ -1824,6 +1844,8 @@ func _draw_spike_band(r: Rect2, pointing_down: bool) -> void :
 	draw_rect(Rect2(r.position.x, r.position.y if pointing_down else r.end.y - 3.0, r.size.x, 3.0), Color(C_SPIKE2.r, C_SPIKE2.g, C_SPIKE2.b, 0.5), true)
 
 func _draw_door() -> void :
+	if not reveal_on:
+		return
 	var a: = door_alpha
 	if a <= 0.01:
 		return

@@ -66,6 +66,10 @@ var at_peak: = 0.0
 var at_names: Array = []
 var at_i: = 0
 var at_frames: = 0
+var voice_player: AudioStreamPlayer
+var voice_t: = 0.0
+var drive: Array = []
+var voice_text: = ""
 
 func _ready() -> void :
 	f_ar_reg = load("res://fonts/Almarai-Regular.ttf")
@@ -109,6 +113,9 @@ func _ready() -> void :
 			if tr is AudioStreamOggVorbis:
 				tr.loop = true
 			music_bank[key] = tr
+	voice_player = AudioStreamPlayer.new()
+	voice_player.volume_db = 0.0
+	add_child(voice_player)
 	_play_music_for(2)
 	_parse_args()
 
@@ -128,8 +135,19 @@ func _parse_args() -> void :
 		elif a == "--validate":
 			_run_validate()
 			return
+		elif a.begins_with("--secretshot="):
+			shots_dir = a.substr(13)
+			_run_secretshot(shots_dir)
+			return
+		elif a == "--parity":
+			_run_parity()
+			return
 		elif a == "--coopcheck":
 			_run_coopcheck()
+			return
+		elif a.begins_with("--coopplay="):
+			shots_dir = a.substr(12)
+			_run_coopplay(shots_dir)
 			return
 		elif a.begins_with("--coopshots="):
 			shots_dir = a.substr(13)
@@ -397,6 +415,27 @@ func start_level(idx: int) -> void :
 	state = "play"
 	intro_t = 1.6
 	press.clear()
+	_voice_for_level()
+
+func _voice_for_level() -> void :
+	voice_t = 0.0
+	voice_text = ""
+	var d: Dictionary = game.data
+	var key: String = String(d.get("voice", ""))
+	if key == "" or muted:
+		return
+	var path: = "res://audio/voice/%s_%s.wav" % [key, "ar" if lang == "ar" else "en"]
+	if not ResourceLoader.exists(path):
+		path = "res://audio/voice/%s_en.wav" % key
+		if not ResourceLoader.exists(path):
+			return
+	var st: AudioStream = load(path)
+	if st == null:
+		return
+	voice_player.stream = st
+	voice_player.play()
+	voice_t = st.get_length() + 0.6
+	voice_text = String(d.get("taunt", "")) if lang == "ar" else String(d.get("taunt_en", ""))
 
 func _on_cleared() -> void :
 	total_deaths += game.deaths
@@ -620,12 +659,17 @@ func _process(delta: float) -> void :
 		anim[k] = max(0.0, anim[k] - delta * 5.0)
 	if intro_t > 0.0:
 		intro_t = max(0.0, intro_t - delta)
+	if voice_t > 0.0:
+		voice_t = max(0.0, voice_t - delta)
 	if game and game.has_signal("level_cleared"):
 		if not game.is_connected("level_cleared", Callable(self, "_on_cleared")):
 			game.connect("level_cleared", Callable(self, "_on_cleared"))
 	if game != null and (state == "play" or state == "pause"):
 		_play_music_for(game.world)
-	if state == "play":
+	if state == "play" and mode == "coop" and drive.size() == 2:
+		game.controls(drive[0]["dir"] < -0.1, drive[0]["dir"] > 0.1, bool(drive[0]["jump"]))
+		game.controls2(drive[1]["dir"] < -0.1, drive[1]["dir"] > 0.1, bool(drive[1]["jump"]))
+	elif state == "play":
 		var l: = _has("left") or demo_dir < -0.1
 		var r: = _has("right") or demo_dir > 0.1
 		var j: = _has("jump") or demo_jump
@@ -921,6 +965,9 @@ func _level_cell(i: int) -> Rect2:
 	if rows > 4:
 		h = 88.0
 		gap = 12.0
+	if rows > 5:
+		cols = 7
+		w = 128.0
 	var total: = float(cols) * w + float(cols - 1) * gap
 	var x0: = (1280.0 - total) * 0.5
 	var row: = int(i / cols)
@@ -995,6 +1042,12 @@ func _draw_hud() -> void :
 	draw_rect(Rect2(0, 600, 1280, 3), Color(1.0, 0.62, 0.26, 0.55), true)
 	_draw_controls()
 
+	if voice_t > 0.0 and voice_text != "":
+		var va: float = clamp(voice_t / 0.4, 0.0, 1.0)
+		var vw: float = clamp(f_bold.get_string_size(voice_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 56.0, 360.0, 1120.0)
+		var vr: = Rect2(640.0 - vw * 0.5, 556.0, vw, 46.0)
+		draw_pill_shape(vr, 23.0, Color(0.04, 0.04, 0.07, 0.82 * va))
+		draw_string(f_bold, Vector2(vr.position.x, vr.position.y + 31.0), voice_text, HORIZONTAL_ALIGNMENT_CENTER, vr.size.x, 24, Color(C_CREAM.r, C_CREAM.g, C_CREAM.b, va))
 	if intro_t > 0.0:
 		var a: float = clamp(intro_t / 0.45, 0.0, 1.0)
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.45 * a), true)
@@ -1244,6 +1297,158 @@ func _coop_place(who: int, tile: Vector2i) -> void :
 	a["pos"] = Vector2(float(tile.x) * 40.0 + 6.0, 17.0 * 40.0 - 36.0)
 	a["vel"] = Vector2.ZERO
 	a["ground"] = true
+
+
+func _spike_ahead(a: Dictionary, dirn: float) -> bool:
+	if dirn == 0.0:
+		return false
+	var d: Dictionary = game.data
+	var feet: float = a["pos"].y + 36.0
+	for sp in d.get("spikes", []):
+		var r: Rect2 = sp["rect"]
+		var sx: float = r.position.x * 40.0
+		var ex: float = (r.position.x + r.size.x) * 40.0
+		var sy: float = r.position.y * 40.0
+		if abs(feet - (sy + 40.0)) > 26.0:
+			continue
+		var fast: bool = abs(float(a["vel"].x)) > 170.0
+		if dirn > 0.0 and a["pos"].x + 28.0 < sx and sx - (a["pos"].x + 28.0) < 95.0 and fast:
+			return true
+		if dirn < 0.0 and a["pos"].x > ex and a["pos"].x - ex < 95.0 and fast:
+			return true
+	return false
+
+func _run_coopplay(dir: String) -> void :
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(dir)
+	shots_dir = dir
+	mode = "coop"
+	var lv: Array = LV.coop_all()
+	await get_tree().create_timer(0.4).timeout
+	var bad: = 0
+	var t_all: = 0.0
+	for i in lv.size():
+		var d: Dictionary = lv[i]
+		game.set_coop(true)
+		game.set_levels(lv)
+		game.load_level(i, false)
+		state = "play"
+		intro_t = 0.0
+		drive = [{"dir": 0.0, "jump": false}, {"dir": 0.0, "jump": false}]
+		var ok: = true
+		var note: = ""
+		var steps: Array = d.get("solve", [])
+		for si in steps.size():
+			var s: Dictionary = steps[si]
+			var who: int = int(s["who"])
+			var tx: float = float(s["to"].x) * 40.0 + 6.0
+			var reached: = false
+			var el: = 0.0
+			while el < 7.0:
+				await get_tree().process_frame
+				el += get_process_delta_time()
+				t_all += get_process_delta_time()
+				var a: Dictionary = game.q if who == 2 else game.p
+				var dx: float = tx - a["pos"].x
+				var dirn: = 0.0
+				if abs(dx) > 4.0:
+					dirn = 1.0 if dx > 0.0 else -1.0
+				drive[who - 1]["dir"] = dirn
+				drive[who - 1]["jump"] = _spike_ahead(a, dirn)
+				if String(game.state) == "won":
+					reached = true
+					break
+				if abs(dx) <= 6.0 and bool(a["ground"]):
+					reached = true
+					break
+				if String(state) != "play" or String(game.state) == "dead":
+					break
+			drive[who - 1]["dir"] = 0.0
+			drive[who - 1]["jump"] = false
+			if not reached:
+				ok = false
+				var stuck: Dictionary = game.q if who == 2 else game.p
+				note = "step %d: player %d stuck at x=%d y=%d (want %d, gstate=%s)" % [si + 1, who, int(stuck["pos"].x), int(stuck["pos"].y), int(s["to"].x), game.state]
+				break
+			var want: Array = s.get("gates", [])
+			for gi in want.size():
+				if bool(game.gate_open[gi]) != bool(want[gi]):
+					ok = false
+					note = "step %d: gate %d open=%s want=%s" % [si + 1, gi, game.gate_open[gi], want[gi]]
+					break
+			if not ok:
+				break
+		if ok and String(game.state) != "won":
+			var w: = 0.0
+			while w < 1.2:
+				await get_tree().process_frame
+				w += get_process_delta_time()
+			if String(game.state) != "won":
+				ok = false
+				note = "both at doors but no win (state=%s)" % game.state
+		print("COOPPLAY %2d %s %s %s" % [i + 1, "ok" if ok else "FAIL", d["name_en"], note])
+		if not ok:
+			bad += 1
+		if t_all > 95.0:
+			print("COOPPLAY stopped early, time budget")
+			break
+	print("COOPPLAY done, %d failures" % bad)
+	demo_active = false
+	drive = []
+	get_tree().quit()
+
+
+
+func _run_secretshot(dir: String) -> void :
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(dir)
+	shots_dir = dir
+	mode = "solo"
+	lang = "en"
+	_apply_lang()
+	start_level(32)
+	await get_tree().create_timer(0.7).timeout
+	await _cap("secret_taunt_en")
+	demo_dir = -1.0
+	await get_tree().create_timer(2.4).timeout
+	demo_dir = 0.0
+	await get_tree().create_timer(0.3).timeout
+	await _cap("secret_inside")
+	lang = "ar"
+	_apply_lang()
+	start_level(32)
+	await get_tree().create_timer(0.7).timeout
+	await _cap("secret_taunt_ar")
+	demo_active = false
+	get_tree().quit()
+
+
+func _run_parity() -> void :
+	mode = "solo"
+	var ok_music: = true
+	for w in 5:
+		var key: String = MUSIC_BY_WORLD[w]
+		var has: bool = music_bank.has(key)
+		var ln: = 0.0
+		if has:
+			ln = float(music_bank[key].get_length())
+		print("PARITY music world=%d key=%s loaded=%s len=%.1f" % [w, key, str(has), ln])
+		if not has or ln < 5.0:
+			ok_music = false
+	game.set_coop(false)
+	game.set_levels(LV.all())
+	game.load_level(29, false)
+	state = "play"
+	var d: Rect2 = game.door2
+	game.q["pos"] = Vector2(d.position.x + 6.0, d.position.y + d.size.y - 36.0)
+	game.q["vel"] = Vector2.ZERO
+	game.p["pos"] = Vector2(game.door.position.x + 6.0, game.door.position.y + game.door.size.y - 36.0)
+	game.p["vel"] = Vector2.ZERO
+	game._check_hit()
+	var ok_twin: bool = String(game.state) == "won"
+	print("PARITY twins both_in_doors_clears=%s state=%s twin=%s" % [str(ok_twin), game.state, str(game.twin)])
+	print("PARITY done music=%s twins=%s" % ["ok" if ok_music else "FAIL", "ok" if ok_twin else "FAIL"])
+	get_tree().quit()
 
 func _run_coopcheck() -> void :
 	mode = "coop"
