@@ -34,8 +34,8 @@ signal level_cleared
 const WORLDS := [
 	{
 		"key": "chasm", "name": "THE CHASM",
-		"tile": Color(0.150, 0.142, 0.152), "tile2": Color(0.185, 0.172, 0.180),
-		"lip": Color(1.0, 0.60, 0.30), "lip2": Color(1.0, 0.78, 0.44),
+		"tile": Color(0.048, 0.044, 0.050), "tile2": Color(0.072, 0.066, 0.072),
+		"lip": Color(1.0, 0.62, 0.26), "lip2": Color(1.0, 0.82, 0.50),
 		"dark": Color(0.039, 0.035, 0.043),
 		"glow": Color(1.0, 0.502, 0.157),
 	},
@@ -455,7 +455,7 @@ func _step_traps(dt: float) -> void:
 							tr["state"] = "up"
 							tr["k"] = 0.0
 							shake = max(shake, 0.35)
-							_sfx("spike")
+							_sfx("spike_tick")
 							_puff(Vector2(rect.position.x * T, rect.position.y * T), 8, Color(0.85, 0.4, 0.45, 0.5), 140.0)
 					elif tr["state"] == "up":
 						tr["k"] = min(1.0, tr["k"] + dt * 11.0)
@@ -484,7 +484,7 @@ func _step_traps(dt: float) -> void:
 						tr["k"] = 0.0
 						if tr["warn_t"] <= 0.0:
 							tr["state"] = "fall"
-							_sfx("spike")
+							_sfx("knife_fall")
 					elif tr["state"] == "fall":
 						tr["k"] = min(1.0, tr["k"] + dt * 7.5)
 						shake = max(shake, 0.2)
@@ -492,7 +492,7 @@ func _step_traps(dt: float) -> void:
 							tr["state"] = "hold"
 							tr["timer"] = 0.0
 							shake = max(shake, 0.45)
-							_sfx("slam")
+							_sfx("spike_tick")
 					elif tr["state"] == "hold":
 						tr["timer"] += dt
 						if tr["timer"] > tr["hold"]:
@@ -528,7 +528,7 @@ func _step_traps(dt: float) -> void:
 							shake = max(shake, 0.7)
 							flash = max(flash, 0.25)
 							flash_col = Color(1.0, 0.75, 0.6)
-							_sfx("slam")
+							_sfx("wall_drop")
 							_puff(Vector2(rect3.position.x * T, tr["drop_to"] * T), 14, Color(0.7, 0.6, 0.5, 0.5), 220.0)
 					elif tr["state"] == "hold":
 						tr["timer"] += dt
@@ -548,7 +548,7 @@ func _step_traps(dt: float) -> void:
 					saw_t -= dt
 					if saw_t <= 0.0:
 						saw_t = 0.42
-						_sfx("slide")
+						_sfx("saw_grind")
 				var sp: float = tr["speed"]
 				var from: Vector2 = tr["from"] * T
 				var to: Vector2 = tr["to"] * T
@@ -581,14 +581,14 @@ func _step_traps(dt: float) -> void:
 							"vel": ad * float(tr["speed"]),
 							"life": 3.0,
 						})
-						_sfx("shoot")
+						_sfx("arrow_shot")
 			"slide":
 				var rect4: Rect2 = tr["rect"]
 				if not tr["fired"] and px > tr["trigger_x"] * T:
 					tr["fired"] = true
 					tr["state"] = "slide"
 					tr["timer"] = 0.0
-					_sfx("slide")
+					_sfx("stone_slide")
 				if tr["state"] == "slide":
 					tr["timer"] += dt
 					var k: float = clamp(tr["timer"] / tr["dur"], 0.0, 1.0)
@@ -607,12 +607,21 @@ func _step_traps(dt: float) -> void:
 					tr["fired"] = true
 					var offv: Vector2 = tr["offset"]
 					door_vel = offv.normalized() * float(tr["speed"])
-					_sfx("doorrun")
+					_sfx("stone_slide")
 				if tr["fired"] and door_vel.length() > 1.0:
 					var step: Vector2 = door_vel * dt
 					var offv2: Vector2 = tr["offset"]
-					if door.position.distance_to(door_home.position + offv2 * T) < step.length() + 2.0:
-						door.position = door_home.position + offv2 * T
+					var target: Vector2 = door_home.position + offv2 * T
+					# never park the door inside the wall or over a hole
+					while target.x > door_home.position.x:
+						var cx := int(round(target.x / T))
+						var cy := int(round(target.y / T))
+						if not tiles.has(Vector2i(cx, cy)) or not tiles.has(Vector2i(cx, cy + 1)) or not tiles.has(Vector2i(cx, cy + 2)):
+							target.x -= T
+						else:
+							break
+					if door.position.distance_to(target) < step.length() + 2.0:
+						door.position = target
 						door_vel = Vector2.ZERO
 					else:
 						door.position += step
@@ -623,7 +632,7 @@ func _step_traps(dt: float) -> void:
 					door_alpha = 0.0
 					var tov: Vector2 = tr["to"]
 					door.position = tov * T
-					_sfx("swap")
+					_sfx("swap_whoosh")
 					shake = max(shake, 0.3)
 			"fake_door":
 				var rect5: Rect2 = tr["rect"]
@@ -632,7 +641,7 @@ func _step_traps(dt: float) -> void:
 					tr["fired"] = true
 					tr["state"] = "open"
 					_puff(fpos + Vector2(T * 0.5, T), 18, Color(0.25, 0.9, 0.7, 0.5), 220.0)
-					_sfx("fake")
+					_sfx("creak")
 					shake = max(shake, 0.4)
 					_add_float_text("NOT THIS ONE" if lang == "en" else "مو هذا", fpos + Vector2(T * 0.5, -10.0), C_MINT)
 				if tr["state"] == "open":
@@ -654,6 +663,18 @@ func _step_arrows(dt: float) -> void:
 			keep.append(a)
 	arrows = keep
 
+func door_probe() -> bool:
+	state = "play"
+	door_alpha = 1.0
+	var feet_y: float = door.position.y + door.size.y - PH
+	p["pos"] = Vector2(door.position.x + door.size.x * 0.5 - PW * 0.5, feet_y)
+	p["vel"] = Vector2.ZERO
+	p["ground"] = true
+	_check_hit()
+	var ok: bool = state == "won"
+	state = "play"
+	return ok
+
 func _check_hit() -> void:
 	var pr := Rect2(p["pos"] + Vector2(4, 4), Vector2(PW - 8, PH - 8))
 	for k in _near_tiles(pr):
@@ -673,8 +694,16 @@ func _check_hit() -> void:
 		if pr.intersects(ar):
 			_die("arrow")
 			return
-	if pr.intersects(door.grow(-8.0)) and door_alpha > 0.5:
-		_win()
+	if door_alpha > 0.5:
+		if pr.intersects(door.grow(-6.0)):
+			_win()
+			return
+		# standing in the doorway, even when the door is flush with a wall
+		var pcx: float = p["pos"].x + PW * 0.5
+		var feet: float = p["pos"].y + PH
+		if p["ground"] and abs(pcx - (door.position.x + door.size.x * 0.5)) < 24.0 and abs(feet - (door.position.y + door.size.y)) < 10.0:
+			_win()
+			return
 
 func _die(cause: String) -> void:
 	if state != "play":
@@ -772,6 +801,8 @@ func _draw() -> void:
 	if p.is_empty() or menu_mode:
 		return
 	_draw_tiles()
+	if world == 0:
+		_draw_chasm_edges()
 	_draw_traps_back()
 	_draw_door()
 	_draw_traps_front()
@@ -796,60 +827,107 @@ func _draw_bg() -> void:
 
 
 func _bg_chasm() -> void:
-	var bands := 30
-	for i in bands:
-		var f := float(i) / float(bands - 1)
-		draw_rect(Rect2(0, f * 720.0, 1280, 720.0 / float(bands) + 1.0),
-			Color(0.020, 0.020, 0.030).lerp(Color(0.210, 0.070, 0.030), f * f), true)
-	# ceiling rock
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0, 0), Vector2(1280, 0), Vector2(1280, 96),
-		Vector2(1120, 130), Vector2(980, 88), Vector2(820, 150),
-		Vector2(660, 92), Vector2(500, 160), Vector2(340, 96),
-		Vector2(180, 140), Vector2(0, 92)]), Color(0.028, 0.026, 0.032, 0.95))
+	for i in 30:
+		var f := float(i) / 29.0
+		draw_rect(Rect2(0, f * 720.0, 1280, 720.0 / 30.0 + 1.0),
+			Color(0.014, 0.012, 0.016).lerp(Color(0.075, 0.030, 0.018), f * f * f), true)
+	# ruined arches and pillars, three depths, lit from below by the fire
+	for layer in 3:
+		var depth := float(layer)
+		var col := Color(0.062, 0.052, 0.054).lerp(Color(0.020, 0.017, 0.020), depth * 0.5)
+		var step := 250.0 - depth * 40.0
+		var x := -60.0 + depth * 55.0
+		var top := 170.0 + depth * 52.0
+		var base_y := 646.0 - depth * 10.0
+		while x < 1320.0:
+			var w := 118.0 - depth * 20.0
+			draw_rect(Rect2(x, top, w, base_y - top), col, true)
+			draw_circle(Vector2(x + w * 0.5, top), w * 0.5, col)
+			# the fire catching the bottom of every arch
+			draw_line(Vector2(x, base_y - 3.0), Vector2(x + w, base_y - 3.0),
+				Color(1.0, 0.44, 0.12, 0.14 - depth * 0.035), 3.0)
+			draw_line(Vector2(x + 2.0, top + 6.0), Vector2(x + 2.0, base_y - 4.0),
+				Color(1.0, 0.40, 0.10, 0.05 - depth * 0.012), 2.0)
+			x += step
 	# far pillars
-	var drift := sin(t * 0.14) * 5.0
-	for i in 5:
-		var x := 70.0 + float(i) * 280.0 + drift
-		var w := 96.0 + float(i % 2) * 34.0
-		draw_rect(Rect2(x, 150.0, w, 470.0), Color(0.045, 0.040, 0.045, 0.9), true)
-		draw_rect(Rect2(x + w - 4.0, 150.0, 4.0, 470.0), Color(1.0, 0.55, 0.22, 0.10), true)
-		draw_rect(Rect2(x, 150.0, w, 6.0), Color(1.0, 0.60, 0.26, 0.07), true)
-	# the pit
-	var pool := 556.0
-	draw_rect(Rect2(0, pool, 1280, 720.0 - pool), Color(0.44, 0.15, 0.04, 0.75), true)
-	for i in 10:
-		var k := float(i) / 9.0
-		draw_rect(Rect2(0, pool + k * 140.0, 1280, 16.0),
-			Color(1.0, 0.52 + 0.22 * k, 0.10, 0.10 + 0.14 * k), true)
-	for i in 5:
-		var y2 := pool + 22.0 + float(i) * 26.0
+	var drift := sin(t * 0.12) * 4.0
+	for i in 4:
+		var px := 90.0 + float(i) * 350.0 + drift
+		draw_rect(Rect2(px, 210.0, 44.0, 430.0), Color(0.020, 0.018, 0.022, 0.9), true)
+		draw_rect(Rect2(px + 40.0, 210.0, 4.0, 430.0), Color(1.0, 0.42, 0.12, 0.10), true)
+	# the fire below the floor line
+	var lava_y := 658.0
+	draw_rect(Rect2(0, lava_y, 1280, 720.0 - lava_y), Color(0.72, 0.23, 0.04, 0.97), true)
+	for i in 6:
+		var k := float(i) / 5.0
+		draw_rect(Rect2(0, lava_y + k * 52.0, 1280, 14.0),
+			Color(1.0, 0.62 + 0.25 * k, 0.16, 0.22 + 0.26 * k), true)
+	for i in 4:
 		var pts := PackedVector2Array()
-		for k2 in 41:
-			var x2 := float(k2) * 32.0
-			pts.append(Vector2(x2, y2 + sin(x2 * 0.016 + t * 1.5 + float(i) * 1.3) * 5.0))
-		draw_polyline(pts, Color(1.0, 0.80, 0.34, 0.16 + 0.08 * sin(t * 2.0 + float(i))), 2.5)
+		for j in 41:
+			var x2 := float(j) * 32.0
+			pts.append(Vector2(x2, lava_y + 8.0 + float(i) * 13.0 + sin(x2 * 0.014 + t * 1.7 + float(i)) * 4.0))
+		draw_polyline(pts, Color(1.0, 0.86, 0.42, 0.22 + 0.10 * sin(t * 2.2 + float(i))), 2.0)
+	# heat spilling up onto the stone
+	for i in 9:
+		var k2 := float(i) / 9.0
+		draw_rect(Rect2(0, lava_y - 24.0 - k2 * 190.0, 1280, 22.0),
+			Color(1.0, 0.40, 0.10, 0.042 * (1.0 - k2)), true)
+	# embers rising
+	for i in 40:
+		var ex := fmod(float(i) * 113.0 + 30.0, 1280.0)
+		var sp := 18.0 + fmod(float(i) * 13.0, 34.0)
+		var ey := 720.0 - fmod(float(i) * 71.0 + t * sp, 760.0)
+		var al: float = 0.20 + 0.32 * abs(sin(float(i) * 1.9 + t * 0.7))
+		draw_circle(Vector2(ex + sin(t * 0.9 + float(i)) * 12.0, ey), 1.8,
+			Color(1.0, 0.68, 0.26, al))
+	# stone rubble falling near the player so it reads as a threat
+	var near := 640.0
+	if not p.is_empty():
+		near = p["pos"].x + PW * 0.5
 	for i in 7:
-		var k3 := float(i) / 7.0
-		draw_rect(Rect2(0, pool - 60.0 - k3 * 120.0, 1280, 90.0),
-			Color(1.0, 0.42, 0.10, 0.028 * (1.0 - k3)), true)
-	# beam from above
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(560, 0), Vector2(740, 0), Vector2(960, 620), Vector2(330, 620)]),
-		Color(1.0, 0.78, 0.44, 0.018))
-	# embers
-	for i in 34:
-		var sx := fmod(float(i) * 127.0 + 40.0, 1280.0)
-		var sp := 16.0 + fmod(float(i) * 11.0, 30.0)
-		var y3 := 720.0 - fmod(float(i) * 79.0 + t * sp, 720.0)
-		var al: float = 0.18 + 0.30 * abs(sin(float(i) * 1.7 + t * 0.6))
-		draw_circle(Vector2(sx + sin(t * 0.8 + float(i)) * 10.0, y3), 1.7,
-			Color(1.0, 0.66, 0.26, al))
-	# rubble
-	for i in 12:
-		var rx := fmod(float(i) * 197.0 + 30.0, 1280.0)
-		var ry := fmod(float(i) * 91.0 + t * (44.0 + fmod(float(i) * 17.0, 46.0)), 700.0)
-		draw_rect(Rect2(rx, ry, 6.0, 6.0), Color(0.08, 0.07, 0.08, 0.75), true)
+		var cycle := 3.4 + float(i) * 0.37
+		var phase := fmod(t * (0.9 + float(i) * 0.07) + float(i) * 0.83, 1.0)
+		var rx := near + sin(float(i) * 2.3 + t * 0.3) * 190.0 - 40.0
+		var ry := 60.0 + phase * 560.0
+		var sz := 6.0 + float(i % 3) * 3.0
+		var rot := float(i) * 0.7 + t * 0.6
+		var c := Vector2(rx, ry)
+		var q := PackedVector2Array([
+			c + Vector2(cos(rot), sin(rot)) * sz,
+			c + Vector2(cos(rot + 1.9), sin(rot + 1.9)) * sz * 0.85,
+			c + Vector2(cos(rot + 3.4), sin(rot + 3.4)) * sz,
+			c + Vector2(cos(rot + 4.9), sin(rot + 4.9)) * sz * 0.8])
+		draw_colored_polygon(q, Color(0.085, 0.078, 0.086, 0.9))
+		draw_polyline(PackedVector2Array([q[0], q[1], q[2]]), Color(1.0, 0.48, 0.14, 0.30), 1.5)
+
+
+func _draw_chasm_edges() -> void:
+	var keys := tiles.keys()
+	keys.sort()
+	for k in keys:
+		var tl: Dictionary = tiles[k]
+		var a: float = tl["a"]
+		if a <= 0.01 or tl["kind"] == "spike":
+			continue
+		var r := Rect2(Vector2(k.x * T, k.y * T) + tl["off"], Vector2(T, T))
+		var open_below := not tiles.has(Vector2i(k.x, k.y + 1))
+		# molten seam along the walkable surface
+		draw_rect(Rect2(r.position + Vector2(1, 0), Vector2(T - 2, 2.0)),
+			Color(1.0, 0.66, 0.28, a * 0.95), true)
+		draw_rect(Rect2(r.position + Vector2(1, -4), Vector2(T - 2, 4.0)),
+			Color(1.0, 0.48, 0.14, a * 0.13), true)
+		# cracks through the slab, lit from inside
+		var cc := Color(1.0, 0.40, 0.12, a * 0.30)
+		draw_line(r.position + Vector2(8, 5), r.position + Vector2(14, 19), cc, 1.4)
+		draw_line(r.position + Vector2(14, 19), r.position + Vector2(10, 33), cc, 1.4)
+		draw_line(r.position + Vector2(27, 9), r.position + Vector2(32, 25), cc, 1.2)
+		# underlight where the slab hangs over the fire
+		if open_below:
+			draw_rect(Rect2(r.position + Vector2(1, T - 7), Vector2(T - 2, 7.0)),
+				Color(1.0, 0.42, 0.12, a * 0.26), true)
+			draw_rect(Rect2(r.position + Vector2(1, T - 3), Vector2(T - 2, 3.0)),
+				Color(1.0, 0.72, 0.34, a * 0.55), true)
 
 
 func _bg_hall() -> void:
@@ -1247,8 +1325,8 @@ func set_colour(c: String) -> void:
 func char_texture(frame: String) -> Texture2D:
 	return _char(frame)
 
-const ANIM_FPS := {"idle": 7.0, "run": 13.0, "jump_up": 1.0, "jump_fall": 1.0, "land": 1.0}
-const ANIM_LEN := {"idle": 3, "run": 4, "jump_up": 1, "jump_fall": 1, "land": 1}
+const ANIM_FPS := {"idle": 7.0, "run": 15.0, "jump_up": 1.0, "jump_fall": 1.0, "land": 1.0}
+const ANIM_LEN := {"idle": 3, "run": 6, "jump_up": 1, "jump_fall": 1, "land": 1}
 
 func _step_anim(dt: float) -> void:
 	var want := "idle"
@@ -1268,7 +1346,7 @@ func _step_anim(dt: float) -> void:
 	var idx := int(at * fps) % n
 	p["anim_frame"] = idx
 	if want == "run":
-		if idx != last_anim_idx and (idx == 0 or idx == 2):
+		if idx != last_anim_idx and (idx == 0 or idx == 3):
 			foot_i = 1 - foot_i
 			_sfx("foot_a" if foot_i == 0 else "foot_b", -7.0)
 	last_anim_idx = idx
@@ -1303,8 +1381,8 @@ func _draw_player() -> void:
 	var frame := "%s_%d" % [p.get("anim_name", "idle"), int(p.get("anim_frame", 0))]
 	var ctex: Texture2D = _char(frame)
 	if ctex:
-		var dh := 52.0
-		var dw := 44.0
+		var dh := 70.0
+		var dw := 60.0
 		var feet: Vector2 = p["pos"] + Vector2(PW * 0.5, PH)
 		draw_set_transform(feet, 0.0, Vector2(p["sx"] * float(p["face"]), p["sy"]))
 		draw_texture_rect(ctex, Rect2(-dw * 0.5, -dh, dw, dh), false)

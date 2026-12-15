@@ -32,6 +32,8 @@ var accent := Color(1.0, 0.78, 0.28)
 const COLOURS := ["amber", "orange", "lime", "cyan", "pink"]
 var lang := "en"
 var logo: Texture2D
+var art: Texture2D
+var load_t := 0.0
 var intro_t := 0.0
 var press := {}          # finger index -> target id
 var anim := {}           # target id -> 0..1 press animation
@@ -71,6 +73,7 @@ func _ready() -> void:
 	f_en_bold = load("res://fonts_en/NotoSans-Bold.ttf")
 	f_en_x = load("res://fonts_en/NotoSans-Black.ttf")
 	logo = load("res://img/logo_wordmark.png")
+	art = load("res://img/logo_art.jpg")
 	vignette = load("res://img/vignette.png")
 	var gl := CanvasLayer.new()
 	gl.layer = -1
@@ -85,7 +88,8 @@ func _ready() -> void:
 	game.set_colour(colour)
 	accent = _colour_swatch(colour)
 	accent_D = accent.darkened(0.28)
-	state = "menu"
+	state = "load"
+	load_t = 0.0
 	for i in 8:
 		var pl := AudioStreamPlayer.new()
 		pl.volume_db = -1.0
@@ -106,6 +110,8 @@ func _ready() -> void:
 	_parse_args()
 
 func _parse_args() -> void:
+	if OS.get_cmdline_user_args().size() > 0:
+		state = "menu"
 	for a in OS.get_cmdline_user_args():
 		if a == "--animstrip":
 			_run_animstrip()
@@ -113,6 +119,16 @@ func _parse_args() -> void:
 		if a.begins_with("--shots="):
 			shots_dir = a.substr(8)
 			_run_shots()
+		elif a == "--doortest":
+			_run_doortest()
+			return
+		elif a == "--validate":
+			_run_validate()
+			return
+		elif a.begins_with("--loadshot="):
+			shots_dir = a.substr(11)
+			_run_loadshot()
+			return
 		elif a.begins_with("--worldshots="):
 			shots_dir = a.substr(13)
 			_run_worldshots()
@@ -244,6 +260,10 @@ func sfx_gap(name: String) -> float:
 		return 0.34
 	if name == "spike" or name == "warn":
 		return 0.55
+	if name == "saw_grind":
+		return 0.42
+	if name == "knife_fall":
+		return 0.30
 	if name.begins_with("die"):
 		return 0.7
 	if name == "ui":
@@ -466,6 +486,14 @@ func _has(tgt: String) -> bool:
 
 # ------------------------------------------------------------------ update
 func _process(delta: float) -> void:
+	if state == "load":
+		load_t += delta
+		if load_t > 1.7:
+			state = "menu"
+			load_t = 0.0
+			play_sfx("ui")
+		queue_redraw()
+		return
 	if at_mode:
 		_at_tick()
 	menu_t += delta
@@ -491,7 +519,33 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 # ------------------------------------------------------------------ draw
+func _draw_loading() -> void:
+	var k: float = clamp(load_t / 1.7, 0.0, 1.0)
+	if art:
+		var iw: float = float(art.get_width())
+		var ih: float = float(art.get_height())
+		var sc: float = (760.0 / ih) * (1.0 + 0.04 * k)
+		var w: float = iw * sc
+		var h: float = ih * sc
+		var a: float = min(1.0, k * 3.0)
+		draw_texture_rect(art, Rect2(640.0 - w * 0.5, 352.0 - h * 0.5, w, h), false, Color(1, 1, 1, a))
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.02, 0.03, 0.35 * (1.0 - k)), true)
+	# gold progress line
+	var bw := 420.0
+	var bx := 640.0 - bw * 0.5
+	var by := 640.0
+	draw_rect(Rect2(bx, by, bw, 3.0), Color(1, 1, 1, 0.10), true)
+	draw_rect(Rect2(bx, by, bw * k, 3.0), Color(1.0, 0.80, 0.45, 0.95), true)
+	for i in 3:
+		var r: float = fmod(k * 3.0 + float(i) * 0.33, 1.0)
+		draw_circle(Vector2(bx + bw * r, by - 22.0), 2.2, Color(1.0, 0.82, 0.5, 0.5))
+	draw_string(f_reg, Vector2(0, by + 34.0), "LOADING" if lang == "en" else "جار التحميل",
+		HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 18, Color(1, 1, 1, 0.45))
+
 func _draw() -> void:
+	if state == "load":
+		_draw_loading()
+		return
 	if state == "play" or state == "pause":
 		_draw_hud()
 		if state == "pause":
@@ -538,7 +592,7 @@ func _draw_menu() -> void:
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
 	_draw_music(Vector2(1216, 132))
-	draw_string(f_reg, Vector2(0, 690), "v1.1", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v1.2", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -758,15 +812,18 @@ func _draw_controls() -> void:
 	draw_rect(Rect2(c + Vector2(-9, 4), Vector2(18, 26)), g, true)
 
 func _draw_arrow_btn(c: Vector2, dir: float, a: float, rad: float = 40.0) -> void:
-	draw_circle(c, rad, Color(1, 1, 1, 0.055 + a * 0.10))
-	draw_arc(c, rad, 0.0, TAU, 56, Color(1, 1, 1, 0.18 + a * 0.2), 3.0)
+	draw_circle(c, rad, Color(1, 1, 1, 0.050 + a * 0.10))
+	draw_arc(c, rad, 0.0, TAU, 56, Color(1, 1, 1, 0.16 + a * 0.2), 3.0)
+	# thumb pad
+	draw_circle(c, rad * 0.52, Color(1, 1, 1, 0.045 + a * 0.09))
+	draw_arc(c, rad * 0.52, 0.0, TAU, 40, Color(1, 1, 1, 0.10 + a * 0.14), 2.0)
 	var g := C_TEXT if a < 0.5 else accent
-	var pts := PackedVector2Array([
-		c + Vector2(8.0 * dir, 0),
-		c + Vector2(-7.0 * dir, -15),
-		c + Vector2(-7.0 * dir, 15),
-	])
-	draw_colored_polygon(pts, g)
+	# chevron, drawn twice for a solid directional read
+	for i in 2:
+		var off := float(i) * 13.0
+		var tip := c + Vector2((6.0 + off) * dir, 0)
+		draw_line(tip, c + Vector2((-6.0 + off) * dir, -13.0), g, 5.0)
+		draw_line(tip, c + Vector2((-6.0 + off) * dir, 13.0), g, 5.0)
 
 func _draw_pause() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.02, 0.025, 0.05, 0.72), true)
@@ -926,12 +983,85 @@ func _cap_write() -> void:
 		f.close()
 		print("CAP wrote ", cap_out, " frames=", cap_buf.size(), " peak=", pk)
 
+func _cell_blocked(d: Dictionary, cx: int, cy: int) -> bool:
+	var v := Vector2(float(cx) + 0.5, float(cy) + 0.5)
+	for key in ["solid", "crumble", "vanish"]:
+		for r in d[key]:
+			if (r as Rect2).has_point(v):
+				return true
+	return false
+
+func _run_doortest() -> void:
+	var bad := 0
+	for i in LV.all().size():
+		start_level(i)
+		game.traps.clear()
+		var ok: bool = game.door_probe()
+		if not ok:
+			bad += 1
+		print("DOOR %2d %s %s" % [i + 1, "ok" if ok else "FAIL", lvl_name(i)])
+	print("DOORTEST done, %d failures" % bad)
+	get_tree().quit()
+
+func _run_validate() -> void:
+	var bad := 0
+	var all: Array = LV.all()
+	for i in all.size():
+		var d: Dictionary = all[i]
+		var door: Rect2 = d["door"]
+		var dx := int(door.position.x)
+		var dy := int(door.position.y)
+		var issues: Array = []
+		if dx < 1 or dx > 30:
+			issues.append("door out of bounds x=%d" % dx)
+		for cy in [dy, dy + 1]:
+			if _cell_blocked(d, dx, cy):
+				issues.append("door cell blocked at y=%d" % cy)
+		if not _cell_blocked(d, dx, dy + 2):
+			issues.append("no floor under door")
+		for tr in d["traps"]:
+			var t: Dictionary = tr
+			if String(t.get("type", "")) == "door_run":
+				var off: Vector2 = t["offset"]
+				var fx := dx + int(off.x)
+				var fy := dy + int(off.y)
+				if _cell_blocked(d, fx, fy) or _cell_blocked(d, fx, fy + 1):
+					issues.append("door_run lands inside stone at x=%d" % fx)
+				if not _cell_blocked(d, fx, fy + 2):
+					issues.append("door_run lands over a hole at x=%d" % fx)
+			if String(t.get("type", "")) == "door_swap":
+				var tov: Vector2 = t["to"]
+				var sx := int(tov.x)
+				var sy := int(tov.y)
+				if _cell_blocked(d, sx, sy) or _cell_blocked(d, sx, sy + 1):
+					issues.append("door_swap lands inside stone at x=%d" % sx)
+		var sp: Vector2i = d["spawn"]
+		if _cell_blocked(d, sp.x, sp.y) or _cell_blocked(d, sp.x, sp.y - 1):
+			issues.append("spawn blocked")
+		if issues.is_empty():
+			print("LEVEL %2d ok  %s" % [i + 1, d["name_en"]])
+		else:
+			bad += 1
+			print("LEVEL %2d FAIL %s -> %s" % [i + 1, d["name_en"], ", ".join(issues)])
+	print("VALIDATE done, %d problem levels" % bad)
+	get_tree().quit()
+
+func _run_loadshot() -> void:
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	state = "load"
+	load_t = 0.0
+	await get_tree().create_timer(0.6).timeout
+	await _cap("load_a")
+	await get_tree().create_timer(0.75).timeout
+	await _cap("load_b")
+	get_tree().quit()
+
 func _run_worldshots() -> void:
 	demo_active = true
 	DirAccess.make_dir_recursive_absolute(shots_dir)
 	await get_tree().create_timer(0.6).timeout
 	await _cap("w_menu")
-	for spec in [[0, "w0_chasm"], [7, "w1_hall"], [14, "w2_vault"]]:
+	for spec in [[1, "w0_gap"], [0, "w0_chasm"], [7, "w1_hall"], [14, "w2_vault"]]:
 		start_level(int(spec[0]))
 		await get_tree().create_timer(1.6).timeout
 		await _cap(String(spec[1]))

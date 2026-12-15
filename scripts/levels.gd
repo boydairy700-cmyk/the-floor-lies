@@ -311,7 +311,7 @@ static func all() -> Array:
 		"vanish": [],
 		"spikes": [],
 		"traps": [
-			{"type": "door_run", "offset": Vector2(4, 0), "trigger_x": 9.0, "speed": 760.0},
+			{"type": "door_run", "offset": Vector2(2, 0), "trigger_x": 9.0, "speed": 760.0},
 			{"type": "spike_up", "rect": Rect2(20, 16, 2, 1), "trigger_x": 18.0, "warn": 0.4, "hold": 1.2},
 		],
 	})
