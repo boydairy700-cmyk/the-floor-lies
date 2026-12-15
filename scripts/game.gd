@@ -20,11 +20,6 @@ const BUFFER := 0.12
 const C_BG0 := Color(0.031, 0.039, 0.078)
 const C_BG1 := Color(0.078, 0.094, 0.165)
 const C_FAR := Color(0.098, 0.118, 0.196)
-const C_TILE := Color(0.137, 0.161, 0.271)
-const C_TILE2 := Color(0.157, 0.184, 0.302)
-const C_LIP := Color(0.243, 0.290, 0.463)
-const C_LIP2 := Color(0.302, 0.353, 0.549)
-const C_DARK := Color(0.055, 0.067, 0.114)
 const C_GOLD := Color(0.961, 0.769, 0.318)
 const C_CREAM := Color(1.0, 0.918, 0.761)
 const C_MINT := Color(0.243, 0.878, 0.690)
@@ -34,6 +29,54 @@ const C_SPIKE2 := Color(1.0, 0.706, 0.643)
 const C_TEXT := Color(0.949, 0.937, 0.902)
 
 signal level_cleared
+
+# ------------------------------------------------------------------ worlds
+const WORLDS := [
+	{
+		"key": "chasm", "name": "THE CHASM",
+		"tile": Color(0.150, 0.142, 0.152), "tile2": Color(0.185, 0.172, 0.180),
+		"lip": Color(1.0, 0.60, 0.30), "lip2": Color(1.0, 0.78, 0.44),
+		"dark": Color(0.039, 0.035, 0.043),
+		"glow": Color(1.0, 0.502, 0.157),
+	},
+	{
+		"key": "hall", "name": "THE HALL",
+		"tile": Color(0.178, 0.174, 0.186), "tile2": Color(0.212, 0.206, 0.216),
+		"lip": Color(1.0, 0.82, 0.42), "lip2": Color(1.0, 0.92, 0.62),
+		"dark": Color(0.043, 0.047, 0.059),
+		"glow": Color(1.0, 0.855, 0.545),
+	},
+	{
+		"key": "vault", "name": "THE VAULT",
+		"tile": Color(0.140, 0.162, 0.184), "tile2": Color(0.170, 0.196, 0.218),
+		"lip": Color(0.820, 0.890, 0.920), "lip2": Color(0.950, 0.980, 0.990),
+		"dark": Color(0.031, 0.039, 0.047),
+		"glow": Color(0.800, 0.900, 0.930),
+	},
+]
+var world := 0
+var wtile := Color(0.137, 0.161, 0.271)
+var wtile2 := Color(0.157, 0.184, 0.302)
+var wlip := Color(0.243, 0.290, 0.463)
+var wlip2 := Color(0.302, 0.353, 0.549)
+var wdark := Color(0.055, 0.067, 0.114)
+var wglow := Color(0.961, 0.769, 0.318)
+
+func world_for(idx: int) -> int:
+	if idx < 7:
+		return 0
+	if idx < 14:
+		return 1
+	return 2
+
+func _apply_world() -> void:
+	var w: Dictionary = WORLDS[world]
+	wtile = w["tile"]
+	wtile2 = w["tile2"]
+	wlip = w["lip"]
+	wlip2 = w["lip2"]
+	wdark = w["dark"]
+	wglow = w["glow"]
 
 var level_index := 0
 var data: Dictionary = {}
@@ -98,6 +141,8 @@ func controls(left: bool, right: bool, jump: bool) -> void:
 func load_level(idx: int, keep_deaths := true) -> void:
 	level_index = idx
 	data = LV.all()[idx]
+	world = world_for(idx)
+	_apply_world()
 	tiles.clear()
 	traps.clear()
 	parts.clear()
@@ -726,7 +771,6 @@ func _draw() -> void:
 	_draw_bg()
 	if p.is_empty() or menu_mode:
 		return
-	_draw_props()
 	_draw_tiles()
 	_draw_traps_back()
 	_draw_door()
@@ -734,26 +778,179 @@ func _draw() -> void:
 	_draw_arrows()
 	_draw_player()
 	_draw_particles()
+	var grade := [Color(1.0, 0.45, 0.12, 0.055), Color(1.0, 0.80, 0.45, 0.045), Color(0.35, 0.65, 0.85, 0.055)]
+	draw_rect(Rect2(0, 0, 1280, 720), grade[world], true)
 	if flash > 0.001:
 		draw_rect(Rect2(0, 0, 1280, 720), Color(flash_col.r, flash_col.g, flash_col.b, flash * 0.55))
 
 func _draw_bg() -> void:
-	var bands := 24
+	match world:
+		0:
+			_bg_chasm()
+		1:
+			_bg_hall()
+		_:
+			_bg_vault()
+	for d in dust:
+		draw_circle(d["pos"], d["s"], Color(0.92, 0.88, 0.78, d["a"]))
+
+
+func _bg_chasm() -> void:
+	var bands := 30
 	for i in bands:
 		var f := float(i) / float(bands - 1)
-		draw_rect(Rect2(0, f * 720.0, 1280, 720.0 / float(bands) + 1.0), C_BG0.lerp(C_BG1, f), true)
+		draw_rect(Rect2(0, f * 720.0, 1280, 720.0 / float(bands) + 1.0),
+			Color(0.020, 0.020, 0.030).lerp(Color(0.210, 0.070, 0.030), f * f), true)
+	# ceiling rock
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(0, 0), Vector2(1280, 0), Vector2(1280, 96),
+		Vector2(1120, 130), Vector2(980, 88), Vector2(820, 150),
+		Vector2(660, 92), Vector2(500, 160), Vector2(340, 96),
+		Vector2(180, 140), Vector2(0, 92)]), Color(0.028, 0.026, 0.032, 0.95))
 	# far pillars
-	var drift := sin(t * 0.18) * 6.0
+	var drift := sin(t * 0.14) * 5.0
+	for i in 5:
+		var x := 70.0 + float(i) * 280.0 + drift
+		var w := 96.0 + float(i % 2) * 34.0
+		draw_rect(Rect2(x, 150.0, w, 470.0), Color(0.045, 0.040, 0.045, 0.9), true)
+		draw_rect(Rect2(x + w - 4.0, 150.0, 4.0, 470.0), Color(1.0, 0.55, 0.22, 0.10), true)
+		draw_rect(Rect2(x, 150.0, w, 6.0), Color(1.0, 0.60, 0.26, 0.07), true)
+	# the pit
+	var pool := 556.0
+	draw_rect(Rect2(0, pool, 1280, 720.0 - pool), Color(0.44, 0.15, 0.04, 0.75), true)
+	for i in 10:
+		var k := float(i) / 9.0
+		draw_rect(Rect2(0, pool + k * 140.0, 1280, 16.0),
+			Color(1.0, 0.52 + 0.22 * k, 0.10, 0.10 + 0.14 * k), true)
+	for i in 5:
+		var y2 := pool + 22.0 + float(i) * 26.0
+		var pts := PackedVector2Array()
+		for k2 in 41:
+			var x2 := float(k2) * 32.0
+			pts.append(Vector2(x2, y2 + sin(x2 * 0.016 + t * 1.5 + float(i) * 1.3) * 5.0))
+		draw_polyline(pts, Color(1.0, 0.80, 0.34, 0.16 + 0.08 * sin(t * 2.0 + float(i))), 2.5)
 	for i in 7:
-		var x := float(i) * 190.0 + drift + 40.0
-		var w := 70.0 + float(i % 3) * 22.0
-		draw_rect(Rect2(x, 120.0, w, 600.0), Color(C_FAR.r, C_FAR.g, C_FAR.b, 0.55), true)
-		draw_rect(Rect2(x, 120.0, w, 6.0), Color(C_LIP.r, C_LIP.g, C_LIP.b, 0.10), true)
-	# drifting dust
-	for d in dust:
-		draw_circle(d["pos"], d["s"], Color(0.8, 0.86, 1.0, d["a"]))
-	# floor haze
-	draw_rect(Rect2(0, 620, 1280, 100), Color(0.02, 0.03, 0.06, 0.35), true)
+		var k3 := float(i) / 7.0
+		draw_rect(Rect2(0, pool - 60.0 - k3 * 120.0, 1280, 90.0),
+			Color(1.0, 0.42, 0.10, 0.028 * (1.0 - k3)), true)
+	# beam from above
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(560, 0), Vector2(740, 0), Vector2(960, 620), Vector2(330, 620)]),
+		Color(1.0, 0.78, 0.44, 0.018))
+	# embers
+	for i in 34:
+		var sx := fmod(float(i) * 127.0 + 40.0, 1280.0)
+		var sp := 16.0 + fmod(float(i) * 11.0, 30.0)
+		var y3 := 720.0 - fmod(float(i) * 79.0 + t * sp, 720.0)
+		var al: float = 0.18 + 0.30 * abs(sin(float(i) * 1.7 + t * 0.6))
+		draw_circle(Vector2(sx + sin(t * 0.8 + float(i)) * 10.0, y3), 1.7,
+			Color(1.0, 0.66, 0.26, al))
+	# rubble
+	for i in 12:
+		var rx := fmod(float(i) * 197.0 + 30.0, 1280.0)
+		var ry := fmod(float(i) * 91.0 + t * (44.0 + fmod(float(i) * 17.0, 46.0)), 700.0)
+		draw_rect(Rect2(rx, ry, 6.0, 6.0), Color(0.08, 0.07, 0.08, 0.75), true)
+
+
+func _bg_hall() -> void:
+	for i in 26:
+		var f := float(i) / 25.0
+		draw_rect(Rect2(0, f * 720.0, 1280, 32.0),
+			Color(0.028, 0.026, 0.030).lerp(Color(0.130, 0.108, 0.082), f), true)
+	# arch bays
+	for i in 5:
+		var cx := 128.0 + float(i) * 256.0
+		var w := 190.0
+		var top := 150.0
+		draw_rect(Rect2(cx - w * 0.5, top, w, 500.0), Color(0.048, 0.043, 0.040, 0.95), true)
+		draw_circle(Vector2(cx, top), w * 0.5, Color(0.048, 0.043, 0.040, 0.95))
+		draw_arc(Vector2(cx, top), w * 0.5, PI, TAU, 28, Color(0.92, 0.74, 0.42, 0.16), 3.0)
+		draw_line(Vector2(cx - w * 0.5, top), Vector2(cx - w * 0.5, 650.0), Color(0.92, 0.74, 0.42, 0.10), 2.0)
+		draw_line(Vector2(cx + w * 0.5, top), Vector2(cx + w * 0.5, 650.0), Color(0.92, 0.74, 0.42, 0.10), 2.0)
+	# central lit window
+	draw_rect(Rect2(596.0, 190.0, 88.0, 340.0), Color(1.0, 0.84, 0.52, 0.075), true)
+	draw_circle(Vector2(640.0, 190.0), 44.0, Color(1.0, 0.84, 0.52, 0.075))
+	draw_arc(Vector2(640.0, 190.0), 44.0, PI, TAU, 24, Color(1.0, 0.90, 0.62, 0.35), 3.0)
+	draw_line(Vector2(596.0, 190.0), Vector2(596.0, 530.0), Color(1.0, 0.90, 0.62, 0.30), 3.0)
+	draw_line(Vector2(684.0, 190.0), Vector2(684.0, 530.0), Color(1.0, 0.90, 0.62, 0.30), 3.0)
+	draw_line(Vector2(596.0, 360.0), Vector2(684.0, 360.0), Color(1.0, 0.90, 0.62, 0.18), 2.0)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(596, 190), Vector2(684, 190), Vector2(880, 700), Vector2(400, 700)]),
+		Color(1.0, 0.86, 0.58, 0.055))
+	# banners
+	for i in 2:
+		var bx := 214.0 + float(i) * 852.0
+		var sway := sin(t * 0.8 + float(i) * 2.0) * 6.0
+		var pts := PackedVector2Array([
+			Vector2(bx, 26.0), Vector2(bx + 124.0, 26.0), Vector2(bx + 124.0 + sway, 300.0),
+			Vector2(bx + 92.0 + sway, 272.0), Vector2(bx + 62.0 + sway, 322.0),
+			Vector2(bx + 30.0 + sway, 276.0), Vector2(bx + sway, 330.0)])
+		draw_colored_polygon(pts, Color(0.070, 0.078, 0.115, 0.97))
+		draw_line(Vector2(bx + 62.0, 40.0), Vector2(bx + 62.0 + sway * 0.5, 268.0),
+			Color(0.92, 0.74, 0.42, 0.20), 3.0)
+		draw_circle(Vector2(bx + 62.0, 118.0), 19.0, Color(0.92, 0.74, 0.42, 0.14))
+		draw_arc(Vector2(bx + 62.0, 118.0), 19.0, 0.0, TAU, 22, Color(0.92, 0.74, 0.42, 0.30), 2.0)
+		draw_line(Vector2(bx + 62.0, 104.0), Vector2(bx + 62.0, 132.0), Color(0.92, 0.74, 0.42, 0.26), 2.0)
+	# light pooling on the floor
+	draw_rect(Rect2(0, 596.0, 1280, 124.0), Color(0.140, 0.110, 0.070, 0.42), true)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(430, 600), Vector2(850, 600), Vector2(980, 720), Vector2(300, 720)]),
+		Color(1.0, 0.82, 0.50, 0.045))
+	for i in 16:
+		var dx := fmod(float(i) * 97.0 + t * 7.0, 1280.0)
+		var dy := 110.0 + fmod(float(i) * 61.0 + t * 10.0, 470.0)
+		draw_circle(Vector2(dx, dy), 1.3, Color(1.0, 0.90, 0.70, 0.20))
+
+
+func _bg_vault() -> void:
+	for i in 26:
+		var f := float(i) / 25.0
+		draw_rect(Rect2(0, f * 720.0, 1280, 32.0),
+			Color(0.010, 0.014, 0.020).lerp(Color(0.045, 0.070, 0.090), f), true)
+	# stone ribs
+	for i in 8:
+		var x := 40.0 + float(i) * 165.0
+		draw_rect(Rect2(x, 0, 26.0, 640.0), Color(0.055, 0.070, 0.082, 0.85), true)
+		draw_rect(Rect2(x + 22.0, 0, 4.0, 640.0), Color(0.70, 0.86, 0.92, 0.08), true)
+	# hanging chains
+	for i in 7:
+		var cx := 110.0 + float(i) * 175.0
+		var sway := sin(t * 0.5 + float(i) * 1.4) * 6.0
+		var y := 0.0
+		while y < 250.0:
+			var yy := y
+			draw_circle(Vector2(cx + sway * (y / 250.0), yy), 3.0, Color(0.30, 0.30, 0.28, 0.55))
+			draw_circle(Vector2(cx + sway * (y / 250.0), yy), 1.4, Color(0.02, 0.02, 0.02, 0.9))
+			y += 15.0
+	# floating slabs
+	for i in 6:
+		var cxx := 130.0 + float(i) * 200.0 + sin(t * 0.28 + float(i)) * 20.0
+		var cyy := 190.0 + float(i % 3) * 105.0 + sin(t * 0.45 + float(i) * 1.7) * 12.0
+		var sz := 42.0 + float(i % 2) * 20.0
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(cxx - sz, cyy), Vector2(cxx, cyy - sz * 0.5),
+			Vector2(cxx + sz, cyy), Vector2(cxx, cyy + sz * 0.5)]),
+			Color(0.070, 0.078, 0.088, 0.97))
+		draw_polyline(PackedVector2Array([
+			Vector2(cxx - sz, cyy), Vector2(cxx, cyy - sz * 0.5), Vector2(cxx + sz, cyy)]),
+			Color(1.0, 0.86, 0.56, 0.22), 2.0)
+		draw_line(Vector2(cxx + sz, cyy), Vector2(cxx, cyy + sz * 0.5), Color(0.0, 0.0, 0.0, 0.4), 2.0)
+	# black water with gold reflections
+	draw_rect(Rect2(0, 596.0, 1280, 124.0), Color(0.012, 0.020, 0.028, 0.96), true)
+	for i in 14:
+		var y2 := 600.0 + float(i) * 8.0
+		var a: float = 0.05 + 0.05 * abs(sin(t * 0.8 + float(i) * 0.7))
+		draw_rect(Rect2(0, y2, 1280, 2.0), Color(1.0, 0.86, 0.58, a), true)
+	for i in 9:
+		var rx := 70.0 + float(i) * 140.0
+		var h := 40.0 + fmod(float(i) * 23.0, 60.0)
+		draw_rect(Rect2(rx + sin(t * 0.6 + float(i)) * 6.0, 600.0, 8.0, h),
+			Color(1.0, 0.84, 0.52, 0.05 + 0.04 * abs(sin(t + float(i)))), true)
+	var bx := fmod(t * 34.0, 1600.0) - 220.0
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(bx, 0), Vector2(bx + 80.0, 0),
+		Vector2(bx + 250.0, 620.0), Vector2(bx - 50.0, 620.0)]),
+		Color(1.0, 0.88, 0.62, 0.030))
 
 
 func _build_props() -> void:
@@ -850,18 +1047,18 @@ func _draw_tiles() -> void:
 					tint = 0.10
 				elif tl["kind"] == "vanish":
 					tint = -0.06
-				var body: Color = C_TILE.lerp(C_TILE2, 0.5 + 0.5 * sin(tl["seed"] + float(k.x) * 0.6))
+				var body: Color = wtile.lerp(wtile2, 0.5 + 0.5 * sin(tl["seed"] + float(k.x) * 0.6))
 				body = body.lightened(tint) if tint > 0.0 else body.darkened(-tint)
 				body.a = a
 				draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(T - 2, T - 2)), body, true)
-				var lip: Color = C_LIP.lerp(C_LIP2, 0.5 + 0.5 * sin(tl["seed"]))
+				var lip: Color = wlip.lerp(wlip2, 0.5 + 0.5 * sin(tl["seed"]))
 				lip.a = a * 0.95
 				draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(T - 2, 3)), lip, true)
-				draw_rect(Rect2(r.position + Vector2(1, T - 4), Vector2(T - 2, 3)), Color(C_DARK.r, C_DARK.g, C_DARK.b, a * 0.6), true)
+				draw_rect(Rect2(r.position + Vector2(1, T - 4), Vector2(T - 2, 3)), Color(wdark.r, wdark.g, wdark.b, a * 0.6), true)
 				if not tiles.has(Vector2i(k.x, k.y + 1)) and tl["off"].y < 1.0:
 					draw_rect(Rect2(r.position + Vector2(1, T - 2), Vector2(T - 2, 7)), Color(0, 0, 0, 0.30 * a), true)
 				if tl["kind"] == "crumble":
-					var cc := Color(C_DARK.r, C_DARK.g, C_DARK.b, a * (0.55 if tl["st"] > 0.0 else 0.28))
+					var cc := Color(wdark.r, wdark.g, wdark.b, a * (0.55 if tl["st"] > 0.0 else 0.28))
 					draw_line(r.position + Vector2(9, 6), r.position + Vector2(16, 18), cc, 1.6)
 					draw_line(r.position + Vector2(16, 18), r.position + Vector2(12, 34), cc, 1.6)
 					draw_line(r.position + Vector2(24, 8), r.position + Vector2(30, 22), cc, 1.4)
@@ -889,7 +1086,7 @@ func _draw_spike_cell(base: Vector2, up: float) -> void:
 			Vector2(x0 + cw * 0.5, base.y + T),
 		])
 		draw_colored_polygon(pts2, C_SPIKE2)
-	draw_rect(Rect2(base.x, base.y + T - 4.0, T, 4.0), Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.9), true)
+	draw_rect(Rect2(base.x, base.y + T - 4.0, T, 4.0), Color(wdark.r, wdark.g, wdark.b, 0.9), true)
 
 func _draw_traps_back() -> void:
 	for tr in traps:
@@ -922,7 +1119,7 @@ func _draw_traps_back() -> void:
 			while xx < r.end.x - 4.0:
 				draw_line(Vector2(xx, r.end.y - 3.0), Vector2(xx + 12.0, r.position.y + 3.0), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.16), 3.0)
 				xx += step
-			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 6.0, r.size.x - 4.0, 4.0), Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.8), true)
+			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 6.0, r.size.x - 4.0, 4.0), Color(wdark.r, wdark.g, wdark.b, 0.8), true)
 
 func _draw_traps_front() -> void:
 	for tr in traps:
@@ -1106,8 +1303,8 @@ func _draw_player() -> void:
 	var frame := "%s_%d" % [p.get("anim_name", "idle"), int(p.get("anim_frame", 0))]
 	var ctex: Texture2D = _char(frame)
 	if ctex:
-		var dh := 48.0
-		var dw := 40.0
+		var dh := 52.0
+		var dw := 44.0
 		var feet: Vector2 = p["pos"] + Vector2(PW * 0.5, PH)
 		draw_set_transform(feet, 0.0, Vector2(p["sx"] * float(p["face"]), p["sy"]))
 		draw_texture_rect(ctex, Rect2(-dw * 0.5, -dh, dw, dh), false)

@@ -94,7 +94,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.35).timeout
 	play_sfx("ui")
 	music = AudioStreamPlayer.new()
-	music.volume_db = -13.0
+	music.volume_db = -15.0
 	add_child(music)
 	var mt = load("res://audio/music_dark_place.ogg")
 	if mt != null:
@@ -113,6 +113,9 @@ func _parse_args() -> void:
 		if a.begins_with("--shots="):
 			shots_dir = a.substr(8)
 			_run_shots()
+		elif a.begins_with("--worldshots="):
+			shots_dir = a.substr(13)
+			_run_worldshots()
 		elif a.begins_with("--cap="):
 			cap_out = a.substr(6)
 		elif a.begins_with("--bot="):
@@ -234,11 +237,28 @@ func lvl_name(i: int) -> String:
 	var d: Dictionary = LV.all()[i]
 	return d["name_en"] if lang == "en" else d["name"]
 
-func play_sfx(name: String, db: float = -1.0) -> void:
+var sfx_last: Dictionary = {}
+
+func sfx_gap(name: String) -> float:
+	if name.begins_with("foot"):
+		return 0.34
+	if name == "spike" or name == "warn":
+		return 0.55
+	if name.begins_with("die"):
+		return 0.7
+	if name == "ui":
+		return 0.05
+	return 0.12
+
+func play_sfx(name: String, db: float = 3.0) -> void:
 	if muted:
 		return
 	if not snd.has(name):
 		return
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	if sfx_last.has(name) and now - float(sfx_last[name]) < sfx_gap(name):
+		return
+	sfx_last[name] = now
 	for pl in players:
 		if not pl.playing:
 			pl.stream = snd[name]
@@ -313,15 +333,15 @@ func _hit(pos: Vector2) -> String:
 	if Rect2(500, 660, 280, 52).has_point(pos):
 		return "testsnd"
 	if state == "play":
-		if _c(pos, 1244, 44, 30):
+		if _c(pos, 1232, 56, 44):
 			return "pause"
-		if _c(pos, 1180, 44, 26):
+		if _c(pos, 1136, 56, 40):
 			return "restart"
-		if _c(pos, 96, 660, 60):
+		if _c(pos, 112, 640, 96):
 			return "left"
-		if _c(pos, 236, 660, 60):
+		if _c(pos, 296, 640, 96):
 			return "right"
-		if _c(pos, 1170, 660, 74):
+		if _c(pos, 1148, 626, 116):
 			return "jump"
 		return ""
 	if state == "menu":
@@ -487,8 +507,8 @@ func _draw() -> void:
 
 func _draw_menu() -> void:
 	# backdrop floor strip
-	draw_rect(Rect2(0, 600, 1280, 120), Color(0.137, 0.161, 0.271), true)
-	draw_rect(Rect2(0, 600, 1280, 4), Color(0.243, 0.290, 0.463), true)
+	draw_rect(Rect2(0, 600, 1280, 120), Color(0.055, 0.052, 0.058), true)
+	draw_rect(Rect2(0, 600, 1280, 4), Color(1.0, 0.62, 0.26, 0.9), true)
 	var fall := fmod(menu_t, 4.2)
 	for i in 32:
 		var x := float(i) * 40.0
@@ -497,8 +517,8 @@ func _draw_menu() -> void:
 			if fall > 2.6:
 				off = pow(fall - 2.6, 2.0) * 120.0
 		if off < 200.0:
-			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 38), Color(0.157, 0.184, 0.302), true)
-			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 3), Color(0.302, 0.353, 0.549), true)
+			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 38), Color(0.085, 0.081, 0.090), true)
+			draw_rect(Rect2(x + 1, 600 + off + 1, 38, 3), Color(0.85, 0.60, 0.30, 0.55), true)
 	_draw_menu_hero()
 	# logo
 	if logo:
@@ -518,7 +538,7 @@ func _draw_menu() -> void:
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
 	_draw_music(Vector2(1216, 132))
-	draw_string(f_reg, Vector2(0, 690), "v1.0", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v1.1", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -677,7 +697,7 @@ func _draw_levels() -> void:
 		if open:
 			draw_rect(Rect2(cell.position + Vector2(0, 3), cell.size), Color(0, 0, 0, 0.3), true)
 			draw_pill_shape(cell, 18.0, bg.lerp(Color(0.16, 0.19, 0.29), a))
-			draw_pill_shape(Rect2(cell.position + Vector2(1, 1), Vector2(cell.size.x - 2, 3)), 2.0, Color(0.302, 0.353, 0.549))
+			draw_pill_shape(Rect2(cell.position + Vector2(1, 1), Vector2(cell.size.x - 2, 3)), 2.0, Color(0.85, 0.60, 0.30, 0.55))
 			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 56), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40, accent)
 			draw_string(f_reg, Vector2(cell.position.x + 6, cell.position.y + 88), lvl_name(i), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 12, 17, C_MUTED)
 		else:
@@ -715,7 +735,7 @@ func _draw_hud() -> void:
 	draw_arc(Vector2(1180, 44), 9.0, -2.4, 2.2, 18, C_TEXT, 2.6)
 	draw_colored_polygon(PackedVector2Array([Vector2(1180, 31), Vector2(1174, 40), Vector2(1186, 40)]), C_TEXT)
 	draw_rect(Rect2(0, 600, 1280, 120), Color(0.031, 0.039, 0.078, 0.62), true)
-	draw_rect(Rect2(0, 600, 1280, 3), Color(0.243, 0.290, 0.463, 0.55), true)
+	draw_rect(Rect2(0, 600, 1280, 3), Color(1.0, 0.62, 0.26, 0.55), true)
 	_draw_controls()
 	# intro card
 	if intro_t > 0.0:
@@ -727,15 +747,15 @@ func _draw_hud() -> void:
 			draw_string(f_reg, Vector2(0, 470), L("hint"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, a))
 
 func _draw_controls() -> void:
-	_draw_arrow_btn(Vector2(96, 660), -1.0, anim.get("left", 0.0), 60.0)
-	_draw_arrow_btn(Vector2(236, 660), 1.0, anim.get("right", 0.0), 60.0)
+	_draw_arrow_btn(Vector2(112, 640), -1.0, anim.get("left", 0.0), 80.0)
+	_draw_arrow_btn(Vector2(296, 640), 1.0, anim.get("right", 0.0), 80.0)
 	var ja: float = anim.get("jump", 0.0)
-	var c := Vector2(1170, 660)
-	draw_circle(c, 74.0, Color(1, 1, 1, 0.055 + ja * 0.10))
-	draw_arc(c, 74.0, 0.0, TAU, 56, Color(1, 1, 1, 0.18 + ja * 0.2), 3.0)
+	var c := Vector2(1148, 626)
+	draw_circle(c, 92.0, Color(1, 1, 1, 0.065 + ja * 0.10))
+	draw_arc(c, 92.0, 0.0, TAU, 64, Color(1, 1, 1, 0.20 + ja * 0.2), 3.0)
 	var g := C_TEXT if ja < 0.5 else accent
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -26), c + Vector2(-22, 4), c + Vector2(22, 4)]), g)
-	draw_rect(Rect2(c + Vector2(-7, 2), Vector2(14, 22)), g, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -32), c + Vector2(-27, 6), c + Vector2(27, 6)]), g)
+	draw_rect(Rect2(c + Vector2(-9, 4), Vector2(18, 26)), g, true)
 
 func _draw_arrow_btn(c: Vector2, dir: float, a: float, rad: float = 40.0) -> void:
 	draw_circle(c, rad, Color(1, 1, 1, 0.055 + a * 0.10))
@@ -905,6 +925,26 @@ func _cap_write() -> void:
 		f.store_buffer(data)
 		f.close()
 		print("CAP wrote ", cap_out, " frames=", cap_buf.size(), " peak=", pk)
+
+func _run_worldshots() -> void:
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	await get_tree().create_timer(0.6).timeout
+	await _cap("w_menu")
+	for spec in [[0, "w0_chasm"], [7, "w1_hall"], [14, "w2_vault"]]:
+		start_level(int(spec[0]))
+		await get_tree().create_timer(1.6).timeout
+		await _cap(String(spec[1]))
+		demo_dir = 1.0
+		await get_tree().create_timer(1.0).timeout
+		await _cap(String(spec[1]) + "_run")
+		demo_jump = true
+		await get_tree().create_timer(0.2).timeout
+		demo_jump = false
+		await get_tree().create_timer(0.1).timeout
+		await _cap(String(spec[1]) + "_jump")
+		demo_dir = 0.0
+	get_tree().quit()
 
 func _run_bot(rng_str: String) -> void:
 	var parts := rng_str.split("-")
