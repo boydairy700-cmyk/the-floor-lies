@@ -22,6 +22,8 @@ var level_index := 0
 var total_deaths := 0
 var unlocked := 1
 var muted := false
+var music_muted := false
+var music: AudioStreamPlayer
 var colour := "amber"
 var accent := Color(1.0, 0.78, 0.28)
 const COLOURS := ["amber", "orange", "lime", "cyan", "pink"]
@@ -88,6 +90,15 @@ func _ready() -> void:
 		players.append(pl)
 	await get_tree().create_timer(0.35).timeout
 	play_sfx("ui")
+	music = AudioStreamPlayer.new()
+	music.volume_db = -13.0
+	add_child(music)
+	var mt = load("res://audio/music_dark_place.ogg")
+	if mt != null:
+		if mt is AudioStreamOggVorbis:
+			mt.loop = true
+		music.stream = mt
+		music.play()
 	_parse_args()
 
 func _parse_args() -> void:
@@ -237,6 +248,7 @@ func _load_save() -> void:
 	if typeof(d) == TYPE_DICTIONARY:
 		unlocked = clampi(int(d.get("unlocked", 1)), 1, LV.all().size())
 		muted = bool(d.get("mute", false))
+		music_muted = bool(d.get("music_mute", false))
 		if int(d.get("ver", 0)) < 7:
 			muted = false
 		lang = str(d.get("lang", "en"))
@@ -250,7 +262,7 @@ func _save() -> void:
 	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"unlocked": unlocked, "mute": muted, "lang": lang, "colour": colour, "ver": 7}))
+	f.store_string(JSON.stringify({"unlocked": unlocked, "mute": muted, "lang": lang, "colour": colour, "music_mute": music_muted, "ver": 7}))
 
 # ------------------------------------------------------------------ flow
 func start_level(idx: int) -> void:
@@ -309,6 +321,8 @@ func _hit(pos: Vector2) -> String:
 	if state == "menu":
 		if _c(pos, 1216, 56, 34):
 			return "mute"
+		if _c(pos, 1216, 132, 34):
+			return "music"
 		if Rect2(34, 34, 104, 46).has_point(pos):
 			return "lang"
 		if Rect2(400, 452, 480, 92).has_point(pos):
@@ -363,6 +377,13 @@ func _press_action(tgt: String) -> void:
 			game.set_colour(colour)
 			accent = _colour_swatch(colour)
 			accent_D = accent.darkened(0.28)
+			_save()
+			play_sfx("ui")
+			return
+		"music":
+			music_muted = not music_muted
+			if music:
+				music.stream_paused = music_muted
 			_save()
 			play_sfx("ui")
 			return
@@ -455,7 +476,6 @@ func _draw() -> void:
 		_draw_levels()
 	elif state == "finale":
 		_draw_finale()
-	_draw_audio_debug()
 	if vignette:
 		draw_texture_rect(vignette, Rect2(0, 0, 1280, 720), false, Color(1, 1, 1, 1))
 
@@ -491,7 +511,8 @@ func _draw_menu() -> void:
 	# language + sound
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
-	draw_string(f_reg, Vector2(0, 690), "v0.9", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	_draw_music(Vector2(1216, 132))
+	draw_string(f_reg, Vector2(0, 690), "v1.0", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -502,6 +523,18 @@ func _draw_menu_hero() -> void:
 	var tex: Texture2D = game.char_texture("idle_0")
 	if tex:
 		draw_texture_rect(tex, Rect2(bx - 24, by - 60, 48, 58), false)
+
+func _draw_music(c: Vector2) -> void:
+	draw_circle(c, 30.0, Color(1, 1, 1, 0.05))
+	draw_arc(c, 30.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 2.0)
+	var col := Color(1, 1, 1, 0.7)
+	draw_line(c + Vector2(-6, 6), c + Vector2(-6, -9), col, 2.5)
+	draw_line(c + Vector2(-6, -9), c + Vector2(6, -12), col, 2.5)
+	draw_line(c + Vector2(6, -12), c + Vector2(6, 3), col, 2.5)
+	draw_circle(c + Vector2(-9, 7), 3.6, col)
+	draw_circle(c + Vector2(3, 4), 3.6, col)
+	if music_muted:
+		draw_line(c + Vector2(8, -8), c + Vector2(16, 8), C_RED, 2.5)
 
 func _draw_colour_pill() -> void:
 	var r := Rect2(396, 556, 96, 64)

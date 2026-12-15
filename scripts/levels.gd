@@ -226,4 +226,147 @@ static func all() -> Array:
 			{"type": "door_swap", "to": Vector2(14, 6), "trigger_near": 4.0},
 		],
 	})
+
+	# ---------------------------------------------------------------- 13
+	out.append({
+		"name": "سنّان",
+		"name_en": "Two Teeth",
+		"taunt": "اثنان أسنان. واحد يكفي.",
+		"taunt_en": "Two teeth. One is enough.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 32, 1)],
+		"crumble": [Rect2(12, 17, 1, 1)],
+		"vanish": [],
+		"spikes": [],
+		"traps": [
+			{"type": "spike_up", "rect": Rect2(8, 16, 2, 1), "trigger_x": 6.0, "warn": 0.45, "hold": 1.3},
+			{"type": "spike_up", "rect": Rect2(20, 16, 2, 1), "trigger_x": 18.0, "warn": 0.45, "hold": 1.3},
+		],
+	})
+
+	# ---------------------------------------------------------------- 14
+	out.append({
+		"name": "الطويلة",
+		"name_en": "The Long Way",
+		"taunt": "خذ نفسك.",
+		"taunt_en": "Take your time.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 9, 1), Rect2(12, 17, 20, 1)],
+		"crumble": [],
+		"vanish": [],
+		"spikes": [],
+		"traps": [
+			{"type": "saw", "from": Vector2(10, 16.55), "to": Vector2(24, 16.55), "speed": 210.0, "r": 31.0},
+		],
+	})
+
+	# ---------------------------------------------------------------- 15
+	out.append({
+		"name": "فوق وتحت",
+		"name_en": "Above and Below",
+		"taunt": "الأرض والسقف اتفقوا عليك.",
+		"taunt_en": "The floor and the ceiling agreed on you.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 32, 1)],
+		"crumble": [Rect2(24, 17, 1, 1)],
+		"vanish": [],
+		"spikes": [],
+		"traps": [
+			{"type": "spike_down", "rect": Rect2(10, 1, 3, 1), "trigger_x": 8.0, "warn": 0.45, "fall_to": 16.2, "hold": 1.1},
+			{"type": "spike_up", "rect": Rect2(18, 16, 2, 1), "trigger_x": 16.0, "warn": 0.45, "hold": 1.3},
+		],
+	})
+
+	# ---------------------------------------------------------------- 16
+	out.append({
+		"name": "مطرقتان",
+		"name_en": "Two Hammers",
+		"taunt": "لا توقف في النص.",
+		"taunt_en": "Don't stop in the middle.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 32, 1)],
+		"crumble": [],
+		"vanish": [Rect2(16, 17, 3, 1)],
+		"spikes": [],
+		"traps": [
+			{"type": "crush", "rect": Rect2(12, 3, 2, 2), "trigger_x": 10.0, "warn": 0.35, "drop_to": 16.6, "hold": 0.85},
+			{"type": "crush", "rect": Rect2(22, 3, 2, 2), "trigger_x": 20.0, "warn": 0.35, "drop_to": 16.6, "hold": 0.85},
+		],
+	})
+
+	# ---------------------------------------------------------------- 17
+	out.append({
+		"name": "الهرب",
+		"name_en": "The Run",
+		"taunt": "الباب تعب من الانتظار.",
+		"taunt_en": "The door got tired of waiting.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 32, 1)],
+		"crumble": [Rect2(15, 17, 1, 1)],
+		"vanish": [],
+		"spikes": [],
+		"traps": [
+			{"type": "door_run", "offset": Vector2(4, 0), "trigger_x": 9.0, "speed": 760.0},
+			{"type": "spike_up", "rect": Rect2(20, 16, 2, 1), "trigger_x": 18.0, "warn": 0.4, "hold": 1.2},
+		],
+	})
+
+	# ---------------------------------------------------------------- 18
+	out.append({
+		"name": "الدبابيس",
+		"name_en": "Pins",
+		"taunt": "ثلاث مرات. بسرعة.",
+		"taunt_en": "Three times. Fast.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 32, 1)],
+		"crumble": [],
+		"vanish": [],
+		"spikes": [],
+		"traps": [
+			{"type": "spike_up", "rect": Rect2(7, 16, 2, 1), "trigger_x": 5.5, "warn": 0.35, "hold": 0.9},
+			{"type": "spike_up", "rect": Rect2(15, 16, 2, 1), "trigger_x": 13.5, "warn": 0.35, "hold": 0.9},
+			{"type": "spike_up", "rect": Rect2(23, 16, 2, 1), "trigger_x": 21.5, "warn": 0.35, "hold": 0.9},
+		],
+	})
+
+	# ---------------------------------------------------------------- 19
+	out.append({
+		"name": "ثلاث فجوات",
+		"name_en": "Three Gaps",
+		"taunt": "الأرض تتقطع كل ما تثق فيها.",
+		"taunt_en": "The floor breaks every time you trust it.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 6, 1), Rect2(9, 17, 7, 1), Rect2(18, 17, 6, 1), Rect2(26, 17, 6, 1)],
+		"crumble": [Rect2(4, 17, 1, 1), Rect2(12, 17, 1, 1), Rect2(20, 17, 1, 1)],
+		"vanish": [],
+		"spikes": [],
+		"traps": [],
+	})
+
+	# ---------------------------------------------------------------- 20
+	out.append({
+		"name": "الحقيقة",
+		"name_en": "The Truth",
+		"taunt": "كل شيء كذب عليك. حتى هذا.",
+		"taunt_en": "Everything lied to you. Even this.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(27, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 10, 1), Rect2(13, 17, 19, 1)],
+		"crumble": [Rect2(19, 17, 1, 1)],
+		"vanish": [Rect2(24, 17, 2, 1)],
+		"spikes": [],
+		"traps": [
+			{"type": "saw", "from": Vector2(11, 16.55), "to": Vector2(21, 16.55), "speed": 260.0, "r": 31.0},
+			{"type": "spike_down", "rect": Rect2(15, 1, 2, 1), "trigger_x": 13.5, "warn": 0.4, "fall_to": 16.2, "hold": 1.0},
+			{"type": "spike_up", "rect": Rect2(23, 16, 2, 1), "trigger_x": 21.5, "warn": 0.4, "hold": 1.2},
+		],
+	})
 	return out
+

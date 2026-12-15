@@ -5,7 +5,7 @@ const T := {
 	"play": {"en": "PLAY", "ar": "ابدأ"},
 	"continue": {"en": "CONTINUE · LEVEL %d", "ar": "تابع · المستوى %d"},
 	"levels": {"en": "LEVELS", "ar": "المستويات"},
-	"tagline": {"en": "A trap platformer · 12 levels", "ar": "لعبة أفخاخ · 12 مستوى"},
+	"tagline": {"en": "A trap platformer · 20 levels", "ar": "لعبة أفخاخ · 20 مستوى"},
 	"level": {"en": "LEVEL %d", "ar": "المستوى %d"},
 	"hint": {"en": "Buttons below · left, right, jump", "ar": "الأزرار تحت · يمين ويسار وقفز"},
 	"paused": {"en": "PAUSED", "ar": "متوقف"},
