@@ -10,6 +10,24 @@ A trap platformer for Android. Every level lies to you once, and you learn on th
 
 ![The Floor Lies](art/banner_1280x640.png)
 
+## What's new in 1.7
+
+- **Local co-op, two people on one phone.** Player 1 gets the left button
+  cluster, player 2 the right, and both must reach their own door. Six co-op
+  stages, each solvable only by taking turns: hold a plate so the other can
+  pass, then stand on a latch so the gate stays open for the one who held it.
+- **New solo stages with new shapes.** The Latch (button behind you, pit in
+  front), The Tower (climb to the exit), Hold It (timed plate, run), The Island
+  (stepping stones and a bridge you switch on). 37 solo stages in total.
+- **The Secret.** Stage 33 has a door that runs away and a real exit behind a
+  wall that only looks solid. It is the one stage that speaks: the dare plays
+  in Arabic or English with the line as a subtitle.
+- **The supplied artwork, uncropped.** The menu and the launcher icon show the
+  whole picture inside the safe zone instead of a cut-out of the words.
+- **Online co-op is not in this build.** The menu marks it SOON and the screen
+  says why: it needs a small relay server. `tools/relay/` holds the relay and
+  the free-tier numbers for when it is switched on.
+
 ## What's new in 0.3.1
 
 - **Clean buttons.** The secondary buttons had two dark circles showing inside their rounded ends; both button shapes are now drawn as one continuous pill, so the ends are flat and clean.

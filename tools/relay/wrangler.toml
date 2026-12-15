@@ -1,0 +1,12 @@
+name = "floorlies-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# One Durable Object class, SQLite backend (the only backend the free plan allows).
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
