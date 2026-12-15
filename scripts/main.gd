@@ -127,6 +127,18 @@ func _parse_args() -> void:
 		elif a == "--validate":
 			_run_validate()
 			return
+		elif a == "--hidetest":
+			shots_dir = "/tmp/hide"
+			_run_hidetest()
+			return
+		elif a == "--tour":
+			shots_dir = "/tmp/tour"
+			_run_tour()
+			return
+		elif a.begins_with("--worldtest="):
+			shots_dir = a.substr(12)
+			_run_worldtest()
+			return
 		elif a.begins_with("--puzzleshot="):
 			shots_dir = a.substr(13)
 			_run_puzzleshot()
@@ -652,7 +664,7 @@ func _draw_menu() -> void:
 	_draw_lang_pill()
 	_draw_sound(Vector2(1216, 56))
 	_draw_music(Vector2(1216, 132))
-	draw_string(f_reg, Vector2(0, 690), "v1.4", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v1.5", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void:
 	var bx := 150.0
@@ -789,11 +801,16 @@ func _level_cell(i: int) -> Rect2:
 	var w := 132.0
 	var h := 104.0
 	var gap := 22.0
+	var rows := int(ceil(float(LV.all().size()) / float(cols)))
+	if rows > 4:
+		h = 88.0
+		gap = 12.0
 	var total := float(cols) * w + float(cols - 1) * gap
 	var x0 := (1280.0 - total) * 0.5
 	var row := int(i / cols)
 	var col := i % cols
-	return Rect2(x0 + float(col) * (w + gap), 190.0 + float(row) * (h + gap), w, h)
+	var y0 := 190.0 if rows <= 4 else 176.0
+	return Rect2(x0 + float(col) * (w + gap), y0 + float(row) * (h + gap), w, h)
 
 func _draw_levels() -> void:
 	draw_string(f_x, Vector2(0, 120), L("levels"), HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 58, C_CREAM)
@@ -812,8 +829,8 @@ func _draw_levels() -> void:
 			draw_rect(Rect2(cell.position + Vector2(0, 3), cell.size), Color(0, 0, 0, 0.3), true)
 			draw_pill_shape(cell, 18.0, bg.lerp(Color(0.16, 0.19, 0.29), a))
 			draw_pill_shape(Rect2(cell.position + Vector2(1, 1), Vector2(cell.size.x - 2, 3)), 2.0, Color(0.85, 0.60, 0.30, 0.55))
-			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 56), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40, accent)
-			draw_string(f_reg, Vector2(cell.position.x + 6, cell.position.y + 88), lvl_name(i), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 12, 17, C_MUTED)
+			draw_string(f_x, Vector2(cell.position.x, cell.position.y + cell.size.y * 0.54), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40 if cell.size.y > 96 else 34, accent)
+			draw_string(f_reg, Vector2(cell.position.x + 6, cell.position.y + cell.size.y * 0.85), lvl_name(i), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 12, 17 if cell.size.y > 96 else 15, C_MUTED)
 		else:
 			draw_pill_shape(cell, 18.0, bg)
 			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 50), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 34, Color(0.3, 0.33, 0.43))
@@ -1077,7 +1094,11 @@ func _run_validate() -> void:
 		for cy in [dy, dy + 1]:
 			if _cell_blocked(d, dx, cy):
 				issues.append("door cell blocked at y=%d" % cy)
-		if not _cell_blocked(d, dx, dy + 2):
+		var flip: bool = bool(d.get("flip", false))
+		if flip:
+			if not _cell_blocked(d, dx, dy - 1):
+				issues.append("no ceiling over door")
+		elif not _cell_blocked(d, dx, dy + 2):
 			issues.append("no floor under door")
 		for tr in d["traps"]:
 			var t: Dictionary = tr
@@ -1096,7 +1117,10 @@ func _run_validate() -> void:
 				if _cell_blocked(d, sx, sy) or _cell_blocked(d, sx, sy + 1):
 					issues.append("door_swap lands inside stone at x=%d" % sx)
 		var sp: Vector2i = d["spawn"]
-		if _cell_blocked(d, sp.x, sp.y) or _cell_blocked(d, sp.x, sp.y - 1):
+		if flip:
+			if _cell_blocked(d, sp.x, sp.y) or _cell_blocked(d, sp.x, sp.y + 1):
+				issues.append("spawn blocked")
+		elif _cell_blocked(d, sp.x, sp.y) or _cell_blocked(d, sp.x, sp.y - 1):
 			issues.append("spawn blocked")
 		if issues.is_empty():
 			print("LEVEL %2d ok  %s" % [i + 1, d["name_en"]])
@@ -1133,7 +1157,7 @@ func _run_chaseshot() -> void:
 		while t0 < 0.28:
 			await get_tree().process_frame
 			t0 += get_process_delta_time()
-			if game.p["ground"] and not game.floor_ahead(0.8):
+			if game.p["ground"] and not game.floor_ahead(0.45):
 				demo_jump = true
 			else:
 				demo_jump = false
@@ -1164,7 +1188,7 @@ func _run_puzzleshot() -> void:
 		while t0 < 0.24:
 			await get_tree().process_frame
 			t0 += get_process_delta_time()
-			if game.p["ground"] and not game.floor_ahead(0.8):
+			if game.p["ground"] and not game.floor_ahead(0.45):
 				demo_jump = true
 			else:
 				demo_jump = false
@@ -1172,6 +1196,87 @@ func _run_puzzleshot() -> void:
 		await _cap("puzzle_run_%02d" % i)
 		if game.state != "play":
 			break
+	get_tree().quit()
+
+func _run_worldtest() -> void:
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	await get_tree().create_timer(0.5).timeout
+	for spec in [[22, "hide"], [23, "dark"], [24, "upside"], [25, "ceiling"], [26, "wind"], [27, "storm"]]:
+		var idx: int = int(spec[0])
+		var nm: String = String(spec[1])
+		start_level(idx)
+		demo_dir = 1.0
+		var shots := 0
+		var t0 := 0.0
+		while t0 < 4.2:
+			await get_tree().process_frame
+			var dt2 := get_process_delta_time()
+			t0 += dt2
+			if game.p["ground"] and not game.floor_ahead(0.45):
+				demo_jump = true
+			else:
+				demo_jump = false
+			if shots < 3 and t0 > 0.8 + float(shots) * 1.1:
+				print("WT %s px=%.0f py=%.0f g=%s wind=%.0f dog=%.0f st=%s" % [nm, game.p["pos"].x, game.p["pos"].y, str(game.p["ground"]), game.wind, game.dog_x(), game.state])
+				await _cap("%s_%d" % [nm, shots])
+				shots += 1
+			if game.state != "play":
+				print("WT %s ended st=%s px=%.0f" % [nm, game.state, game.p["pos"].x])
+				break
+	get_tree().quit()
+
+func _run_hidetest() -> void:
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	await get_tree().create_timer(0.6).timeout
+	start_level(21)
+	demo_dir = 1.0
+	while game.p["pos"].x < 270.0:
+		await get_tree().process_frame
+	demo_dir = 0.0
+	var t0 := 0.0
+	while t0 < 2.6:
+		await get_tree().process_frame
+		t0 += get_process_delta_time()
+		if int(t0 * 4.0) != int((t0 - get_process_delta_time()) * 4.0):
+			print("HIDE t=%.2f px=%.0f dog=%.0f" % [t0, game.p["pos"].x, game.dog_x()])
+	await _cap("hide_in_zone")
+	# step out of cover and let it come back
+	demo_dir = 1.0
+	var t1 := 0.0
+	while t1 < 2.0:
+		await get_tree().process_frame
+		t1 += get_process_delta_time()
+		if int(t1 * 4.0) != int((t1 - get_process_delta_time()) * 4.0):
+			print("AFTER t=%.2f px=%.0f dog=%.0f" % [t1, game.p["pos"].x, game.dog_x()])
+	await _cap("hide_out")
+	get_tree().quit()
+
+func _run_tour() -> void:
+	if cap_out != "":
+		_cap_start()
+	await get_tree().create_timer(0.6).timeout
+	var nframe := 0
+	var next_cap := 0.0
+	for spec in [[21, 8.0], [23, 8.0], [25, 8.0], [24, 8.0]]:
+		start_level(int(spec[0]))
+		demo_dir = 1.0
+		var t0 := 0.0
+		while t0 < float(spec[1]):
+			await get_tree().process_frame
+			t0 += get_process_delta_time()
+			if game.p["ground"] and not game.floor_ahead(0.45):
+				demo_jump = true
+			else:
+				demo_jump = false
+			if game.state != "play":
+				break
+			_cap_drain()
+			if shots_dir != "" and t0 >= next_cap:
+				next_cap = t0 + 1.0 / 15.0
+				await _cap("f%04d" % nframe)
+				nframe += 1
+	if cap_out != "":
+		_cap_write()
 	get_tree().quit()
 
 func _run_worldshots() -> void:

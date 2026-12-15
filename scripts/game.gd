@@ -55,6 +55,20 @@ const WORLDS := [
 		"dark": Color(0.031, 0.039, 0.047),
 		"glow": Color(0.800, 0.900, 0.930),
 	},
+	{
+		"key": "upside", "name": "THE UPSIDE DOWN",
+		"tile": Color(0.118, 0.096, 0.148), "tile2": Color(0.152, 0.122, 0.186),
+		"lip": Color(0.86, 0.62, 1.0), "lip2": Color(0.96, 0.80, 1.0),
+		"dark": Color(0.036, 0.026, 0.052),
+		"glow": Color(0.760, 0.520, 1.0),
+	},
+	{
+		"key": "desert", "name": "THE DESERT",
+		"tile": Color(0.196, 0.156, 0.104), "tile2": Color(0.232, 0.186, 0.126),
+		"lip": Color(1.0, 0.78, 0.42), "lip2": Color(1.0, 0.90, 0.62),
+		"dark": Color(0.086, 0.062, 0.040),
+		"glow": Color(1.0, 0.760, 0.400),
+	},
 ]
 var world := 0
 var wtile := Color(0.137, 0.161, 0.271)
@@ -69,6 +83,12 @@ func world_for(idx: int) -> int:
 		return 0
 	if idx < 14:
 		return 1
+	if idx < 21:
+		return 2
+	if idx < 25:
+		return 3
+	if idx < 27:
+		return 4
 	return 2
 
 func _apply_world() -> void:
@@ -194,8 +214,17 @@ func load_level(idx: int, keep_deaths := true) -> void:
 			nt["dvel"] = Vector2.ZERO
 			nt["leg"] = 0.0
 			nt["bark_t"] = 0.0
+			nt["lost"] = 0.0
 			nt["home_y"] = float(nt["row"]) * T - DOG_H
 		traps.append(nt)
+	gdir = -1.0 if bool(data.get("flip", false)) else 1.0
+	wind_amp = float(data.get("wind", 0.0))
+	wind_t = 0.0
+	wind = 0.0
+	hides = []
+	for hr in data.get("hides", []):
+		var hrr: Rect2 = hr
+		hides.append(Rect2(hrr.position * T, hrr.size * T))
 	for i in 6:
 		_dog_tex(i)
 	var sp: Vector2i = data["spawn"]
@@ -241,8 +270,15 @@ func restart() -> void:
 # ------------------------------------------------------------------ update
 func _process(delta: float) -> void:
 	t += delta
+	if wind_amp != 0.0:
+		wind_t += delta
+		wind = wind_amp * sin(wind_t * 0.62) * (0.55 + 0.45 * sin(wind_t * 0.21))
 	for d in dust:
-		d["pos"] += d["v"] * delta
+		d["pos"] += d["v"] * delta + Vector2(wind * delta * 0.9, 0.0)
+		if d["pos"].x < -20.0:
+			d["pos"].x = 1300.0
+		elif d["pos"].x > 1300.0:
+			d["pos"].x = -20.0
 		if d["pos"].y < -10:
 			d["pos"] = Vector2(randf() * 1280.0, 740.0)
 		if d["pos"].x < -10:
@@ -311,7 +347,7 @@ func _step_player(dt: float) -> void:
 		p["coyote"] = max(0.0, p["coyote"] - dt)
 		p["air"] += dt
 	if p["buffer"] > 0.0 and p["coyote"] > 0.0:
-		p["vel"].y = JUMP_V
+		p["vel"].y = JUMP_V * gdir
 		p["buffer"] = 0.0
 		p["coyote"] = 0.0
 		p["ground"] = false
@@ -321,9 +357,11 @@ func _step_player(dt: float) -> void:
 		shake = max(shake, 0.10)
 		_sfx("jump")
 		_puff(p["pos"] + Vector2(PW * 0.5, PH), 5, Color(0.62, 0.68, 0.86, 0.5), 70.0)
-	if ctl_jump == false and p["vel"].y < -260.0:
-		p["vel"].y = -260.0
-	p["vel"].y = min(MAX_FALL, p["vel"].y + GRAV * dt)
+	if ctl_jump == false and p["vel"].y * gdir < -260.0:
+		p["vel"].y = -260.0 * gdir
+	p["vel"].y = min(MAX_FALL, p["vel"].y + GRAV * gdir * dt) if gdir > 0.0 else max(-MAX_FALL, p["vel"].y + GRAV * gdir * dt)
+	if wind != 0.0:
+		p["vel"].x = clamp(p["vel"].x + wind * dt, -SPEED * 1.8, SPEED * 1.8)
 
 	var was_ground: bool = p["ground"]
 	# horizontal
@@ -375,6 +413,8 @@ func _step_player(dt: float) -> void:
 	prev_jump = ctl_jump
 	if p["pos"].y > 18.0 * T + 80.0:
 		_die("fall")
+	if gdir < 0.0 and p["pos"].y < -90.0:
+		_die("fall")
 
 func _resolve_axis(horizontal: bool) -> bool:
 	var r := Rect2(p["pos"], Vector2(PW, PH))
@@ -398,10 +438,14 @@ func _resolve_axis(horizontal: bool) -> bool:
 		else:
 			if p["vel"].y > 0.0:
 				p["pos"].y = tr.position.y - PH - 0.01
-				grounded = true
+				if gdir > 0.0:
+					grounded = true
 				_touch_tile(k)
 			elif p["vel"].y < 0.0:
 				p["pos"].y = tr.end.y + 0.01
+				if gdir < 0.0:
+					grounded = true
+					_touch_tile(k)
 			p["vel"].y = 0.0
 			r = Rect2(p["pos"], Vector2(PW, PH))
 	return grounded if not horizontal else hit
@@ -643,7 +687,8 @@ func _step_traps(dt: float) -> void:
 							if float(tiles[bk]["a"]) <= 0.0:
 								tiles.erase(bk)
 			"dog":
-				if not tr["fired"] and px > float(tr["trigger_x"]) * T:
+				tr["cool"] = max(0.0, float(tr.get("cool", 0.0)) - dt)
+				if not tr["fired"] and float(tr["cool"]) <= 0.0 and px > float(tr["trigger_x"]) * T:
 					tr["fired"] = true
 					tr["dpos"] = Vector2(float(tr["from"]) * T, float(tr["home_y"]))
 					tr["dvel"] = Vector2(float(tr["speed"]), 0.0)
@@ -655,6 +700,24 @@ func _step_traps(dt: float) -> void:
 					var dp: Vector2 = tr["dpos"]
 					var dv: Vector2 = tr["dvel"]
 					tr["leg"] = float(tr["leg"]) + dt * 14.0
+					var hidden := false
+					for hr in hides:
+						var hr2: Rect2 = hr
+						if hr2.has_point(p["pos"] + Vector2(PW, PH) * 0.5) and abs(p["vel"].x) < 34.0:
+							hidden = true
+					if hidden:
+						tr["lost"] = float(tr["lost"]) + dt
+						dv.x = move_toward(dv.x, 0.0, 1200.0 * dt)
+						if float(tr["lost"]) > 1.25:
+							tr["fired"] = false
+							tr["lost"] = 0.0
+							tr["hz"] = []
+							tr["cool"] = 2.6
+							_sfx("creak")
+							continue
+					else:
+						tr["lost"] = 0.0
+						dv.x = float(tr["speed"])
 					dv.y += GRAV * 0.92 * dt
 					var dfeet: float = dp.y + DOG_H
 					var wall := Vector2i(int(floor((dp.x + DOG_W + 4.0) / T)), int(floor((dfeet - 10.0) / T)))
@@ -884,16 +947,36 @@ func _draw() -> void:
 	_draw_tiles()
 	if world == 0:
 		_draw_chasm_edges()
+	_draw_hides()
 	_draw_traps_back()
 	_draw_door()
 	_draw_traps_front()
 	_draw_arrows()
 	_draw_player()
 	_draw_particles()
-	var grade := [Color(1.0, 0.45, 0.12, 0.055), Color(1.0, 0.80, 0.45, 0.045), Color(0.35, 0.65, 0.85, 0.055)]
+	var grade := [Color(1.0, 0.45, 0.12, 0.055), Color(1.0, 0.80, 0.45, 0.045), Color(0.35, 0.65, 0.85, 0.055), Color(0.62, 0.34, 0.95, 0.065), Color(1.0, 0.72, 0.34, 0.055)]
 	draw_rect(Rect2(0, 0, 1280, 720), grade[world], true)
 	if flash > 0.001:
 		draw_rect(Rect2(0, 0, 1280, 720), Color(flash_col.r, flash_col.g, flash_col.b, flash * 0.55))
+
+func _draw_hides() -> void:
+	for hr in hides:
+		var r: Rect2 = hr
+		var rr := Rect2(r.position, r.size)
+		draw_rect(rr, Color(0.0, 0.0, 0.0, 0.62), true)
+		draw_rect(Rect2(rr.position, Vector2(rr.size.x, 2.0)), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.22), true)
+		draw_rect(Rect2(rr.position + Vector2(rr.size.x - 2.0, 0), Vector2(2.0, rr.size.y)), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.14), true)
+		draw_rect(Rect2(rr.position + Vector2(0, 0), Vector2(2.0, rr.size.y)), Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.14), true)
+	if wind_amp != 0.0:
+		var strength: float = clamp(abs(wind) / max(1.0, wind_amp), 0.0, 1.0)
+		var dirn: float = sign(wind)
+		var cx := 640.0
+		for i in 4:
+			var k := float(i) / 3.0
+			var x: float = cx + dirn * (18.0 + k * 26.0)
+			var a: float = (0.10 + 0.30 * strength) * (1.0 - k * 0.35)
+			draw_line(Vector2(x - dirn * 7.0, 26.0), Vector2(x + dirn * 4.0, 33.0), Color(1.0, 0.92, 0.75, a), 2.0)
+			draw_line(Vector2(x + dirn * 4.0, 33.0), Vector2(x - dirn * 7.0, 40.0), Color(1.0, 0.92, 0.75, a), 2.0)
 
 func _draw_bg() -> void:
 	match world:
@@ -1230,7 +1313,12 @@ func _draw_tiles() -> void:
 					draw_line(r.position + Vector2(8, 8), r.position + Vector2(32, 32), vc, 1.2)
 					draw_line(r.position + Vector2(32, 8), r.position + Vector2(8, 32), vc, 1.2)
 			"spike":
-				_draw_spike_cell(base, 1.0)
+				if gdir < 0.0:
+					draw_set_transform(base + Vector2(0, T), 0.0, Vector2(1.0, -1.0))
+					_draw_spike_cell(Vector2.ZERO, 1.0)
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				else:
+					_draw_spike_cell(base, 1.0)
 
 func _draw_spike_cell(base: Vector2, up: float) -> void:
 	var cols := 3
@@ -1414,6 +1502,11 @@ func _draw_arrows() -> void:
 		draw_colored_polygon(PackedVector2Array([tip, pos + side, pos - side]), Color(1.0, 0.75, 0.45))
 		draw_line(back - dir * 3.0, back, C_RED, 3.0)
 
+var gdir := 1.0
+var wind := 0.0
+var wind_amp := 0.0
+var wind_t := 0.0
+var hides: Array = []
 var char_tex := {}
 var saw_t := 0.0
 var foot_i := 0
@@ -1476,10 +1569,11 @@ func _draw_player() -> void:
 		var k := float(i) / 4.0
 		draw_circle(hc, 18.0 + k * 26.0, Color(1.0, 0.9, 0.7, 0.035 * (1.0 - k)))
 	# shadow
-	var air: float = clamp((680.0 - (p["pos"].y + PH)) / 120.0, 0.0, 1.0)
-	draw_set_transform(p["pos"] + Vector2(PW * 0.5, PH + 3.0), 0.0, Vector2(1.0, 0.32))
-	draw_circle(Vector2.ZERO, 13.0 * (1.0 - air * 0.35), Color(0.0, 0.0, 0.0, 0.28 * (1.0 - air * 0.5)))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if gdir > 0.0:
+		var air: float = clamp((680.0 - (p["pos"].y + PH)) / 120.0, 0.0, 1.0)
+		draw_set_transform(p["pos"] + Vector2(PW * 0.5, PH + 3.0), 0.0, Vector2(1.0, 0.32))
+		draw_circle(Vector2.ZERO, 13.0 * (1.0 - air * 0.35), Color(0.0, 0.0, 0.0, 0.28 * (1.0 - air * 0.5)))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# ---- character sprite (Kenney New Platformer Pack, recoloured to the scene)
 	var frame := "%s_%d" % [p.get("anim_name", "idle"), int(p.get("anim_frame", 0))]
@@ -1488,7 +1582,7 @@ func _draw_player() -> void:
 		var dh := 70.0
 		var dw := 60.0
 		var feet: Vector2 = p["pos"] + Vector2(PW * 0.5, PH)
-		draw_set_transform(feet, 0.0, Vector2(p["sx"] * float(p["face"]), p["sy"]))
+		draw_set_transform(feet, 0.0, Vector2(p["sx"] * float(p["face"]), p["sy"] * gdir))
 		draw_texture_rect(ctex, Rect2(-dw * 0.5, -dh, dw, dh), false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -1552,7 +1646,7 @@ func dog_x() -> float:
 
 func floor_ahead(dx_tiles: float) -> bool:
 	var fx: float = p["pos"].x + PW * 0.5 + dx_tiles * T
-	var fy: float = p["pos"].y + PH + 6.0
+	var fy: float = (p["pos"].y + PH + 6.0) if gdir > 0.0 else (p["pos"].y - 6.0)
 	var k := Vector2i(int(floor(fx / T)), int(floor(fy / T)))
 	return tiles.has(k) and tiles[k]["solid"]
 

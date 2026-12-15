@@ -387,6 +387,109 @@ static func all() -> Array:
 
 	# ---------------------------------------------------------------- 21
 	out.append({
+		"name": "اختبئ",
+		"name_en": "Hide",
+		"taunt": "هو ما يشوفك. هو يسمعك.",
+		"taunt_en": "It cannot see you. It hears you.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(29, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 32, 1)],
+		"crumble": [],
+		"vanish": [],
+		"spikes": [],
+		"hides": [Rect2(6, 15, 3, 2), Rect2(15, 15, 3, 2), Rect2(23, 15, 3, 2)],
+		"traps": [
+			{"type": "dog", "from": -1.0, "row": 17, "trigger_x": 4.0, "speed": 258.0},
+		],
+	})
+
+	# ---------------------------------------------------------------- 22
+	out.append({
+		"name": "في الظلام",
+		"name_en": "In the Dark",
+		"taunt": "الظلمة تخبّيك. الحركة تكشفك.",
+		"taunt_en": "The dark hides you. Moving gives you away.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(29, 15, 1, 2),
+		"solid": frame() + [Rect2(0, 17, 32, 1)],
+		"crumble": [Rect2(13, 17, 1, 1)],
+		"vanish": [],
+		"spikes": [],
+		"hides": [Rect2(10, 15, 2, 2), Rect2(19, 15, 2, 2)],
+		"traps": [
+			{"type": "dog", "from": -1.0, "row": 17, "trigger_x": 3.0, "speed": 262.0},
+			{"type": "spike_up", "rect": Rect2(25, 16, 2, 1), "trigger_x": 22.5, "warn": 0.45, "hold": 1.2},
+		],
+	})
+
+	# ---------------------------------------------------------------- 23
+	out.append({
+		"name": "المقلوب",
+		"name_en": "Upside Down",
+		"taunt": "الجاذبية هنا صاعدة. الأرض فوق راسك.",
+		"taunt_en": "Gravity pulls up. The floor is over your head.",
+		"spawn": Vector2i(2, 6),
+		"door": Rect2(29, 4, 1, 2),
+		"flip": true,
+		"solid": [Rect2(0, 0, 1, 18), Rect2(31, 0, 1, 18), Rect2(0, 3, 10, 1), Rect2(12, 3, 10, 1), Rect2(24, 3, 8, 1)],
+		"crumble": [],
+		"vanish": [],
+		"spikes": [],
+		"traps": [],
+	})
+
+	# ---------------------------------------------------------------- 24
+	out.append({
+		"name": "السقف",
+		"name_en": "The Ceiling",
+		"taunt": "كل شي مقلوب. حتى الأشواك.",
+		"taunt_en": "Everything is upside down. Even the spikes.",
+		"spawn": Vector2i(2, 6),
+		"door": Rect2(29, 4, 1, 2),
+		"flip": true,
+		"solid": [Rect2(0, 0, 1, 18), Rect2(31, 0, 1, 18), Rect2(0, 3, 9, 1), Rect2(11, 3, 7, 1), Rect2(20, 3, 12, 1), Rect2(13, 4, 2, 2)],
+		"crumble": [],
+		"vanish": [],
+		"spikes": [{"rect": Rect2(7, 4, 2, 1)}, {"rect": Rect2(23, 4, 3, 1)}],
+		"traps": [],
+	})
+
+	# ---------------------------------------------------------------- 25
+	out.append({
+		"name": "الريح",
+		"name_en": "The Wind",
+		"taunt": "الريح تدفعك. اقفز وقت ما تهدأ.",
+		"taunt_en": "The wind pushes you. Jump when it drops.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(29, 15, 1, 2),
+		"wind": 185.0,
+		"solid": frame() + [Rect2(0, 17, 11, 1), Rect2(13, 17, 9, 1), Rect2(24, 17, 8, 1)],
+		"crumble": [],
+		"vanish": [],
+		"spikes": [],
+		"traps": [
+			{"type": "spike_up", "rect": Rect2(16, 16, 2, 1), "trigger_x": 13.5, "warn": 0.45, "hold": 1.2},
+		],
+	})
+
+	# ---------------------------------------------------------------- 26
+	out.append({
+		"name": "العاصفة",
+		"name_en": "Sandstorm",
+		"taunt": "ما تشوف الطريق. الريح تشوفك.",
+		"taunt_en": "You cannot see the path. The wind sees you.",
+		"spawn": Vector2i(2, 16),
+		"door": Rect2(29, 15, 1, 2),
+		"wind": 245.0,
+		"solid": frame() + [Rect2(0, 17, 9, 1), Rect2(11, 17, 8, 1), Rect2(21, 17, 11, 1)],
+		"crumble": [Rect2(15, 17, 1, 1)],
+		"vanish": [],
+		"spikes": [],
+		"traps": [],
+	})
+
+	# ---------------------------------------------------------------- 27
+	out.append({
 		"name": "الحقيقة",
 		"name_en": "The Truth",
 		"taunt": "كل شيء كذب عليك. حتى هذا.",
