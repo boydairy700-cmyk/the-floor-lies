@@ -599,6 +599,121 @@ static func all() -> Array:
 			{"type": "fake_door", "rect": Rect2(26, 10, 1, 2), "trigger_x": 22.0, "warn": 0.0}, 
 		], 
 	})
+	# ---------------------------------------------------------------- 34
+	# Return trip: the latch is behind you, the exit is past the pit.
+	out.append({
+		"name": "المزلاج", 
+		"name_en": "The Latch", 
+		"taunt": "الباب بعيد، والزر وراك.", 
+		"taunt_en": "The door is far. The button is behind you.", 
+		"world": 2, 
+		"spawn": Vector2i(28, 16), 
+		"door": Rect2(2, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 14, 1), Rect2(17, 17, 15, 1)], 
+		"crumble": [], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"gates": [Rect2(8, 13, 1, 4)], 
+		"plates": [{"rect": Rect2(26, 16, 1, 1), "gate": 0, "latch": true}], 
+		"ropes": [], 
+		"solve": [
+			{"to": Vector2i(26, 16)}, 
+			{"to": Vector2i(17, 16)}, 
+			{"to": Vector2i(2, 16)}, 
+		], 
+	})
+
+	# ---------------------------------------------------------------- 35
+	# A climb, not a corridor: the exit sits on a tower you have to stair up.
+	out.append({
+		"name": "البرج", 
+		"name_en": "The Tower", 
+		"taunt": "فوق. كله فوق.", 
+		"taunt_en": "Up. All of it is up.", 
+		"world": 0, 
+		"spawn": Vector2i(3, 16), 
+		"door": Rect2(26, 10, 1, 2), 
+		"solid": frame() + [
+			Rect2(0, 17, 32, 1), 
+			Rect2(12, 16, 2, 1), 
+			Rect2(15, 15, 2, 1), 
+			Rect2(18, 14, 2, 1), 
+			Rect2(21, 13, 2, 1), 
+			Rect2(24, 12, 7, 1), 
+			Rect2(24, 11, 1, 1), 
+			Rect2(30, 11, 1, 1), 
+		], 
+		"crumble": [], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [
+			{"to": Vector2i(12, 15)}, 
+			{"to": Vector2i(15, 14)}, 
+			{"to": Vector2i(18, 13)}, 
+			{"to": Vector2i(21, 12)}, 
+			{"to": Vector2i(25, 11)}, 
+			{"to": Vector2i(26, 11)}, 
+		], 
+	})
+
+	# ---------------------------------------------------------------- 36
+	# Timed plate: the gate shuts itself, so you have to run.
+	out.append({
+		"name": "الحق", 
+		"name_en": "Hold It", 
+		"taunt": "الزر ما يصبر.", 
+		"taunt_en": "The button will not wait.", 
+		"world": 4, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 32, 1)], 
+		"crumble": [], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"gates": [Rect2(22, 13, 1, 4)], 
+		"plates": [{"rect": Rect2(4, 16, 1, 1), "gate": 0, "hold": 4.0}], 
+		"ropes": [], 
+		"solve": [
+			{"to": Vector2i(4, 16)}, 
+			{"to": Vector2i(28, 16)}, 
+		], 
+	})
+
+	# ---------------------------------------------------------------- 37
+	# Stepping stones over a pit, and the last stretch is a bridge you switch on.
+	out.append({
+		"name": "الجزيرة", 
+		"name_en": "The Island", 
+		"taunt": "الطريق تحتك، مو قدامك.", 
+		"taunt_en": "The way is under you, not ahead of you.", 
+		"world": 1, 
+		"spawn": Vector2i(5, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [
+			Rect2(0, 17, 8, 1), 
+			Rect2(24, 17, 8, 1), 
+			Rect2(10, 16, 1, 1), 
+			Rect2(12, 15, 1, 1), 
+			Rect2(14, 15, 2, 1), 
+		], 
+		"crumble": [], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"gates": [{"rect": Rect2(17, 17, 7, 1), "style": "bridge"}], 
+		"plates": [{"rect": Rect2(14, 14, 1, 1), "gate": 0, "latch": true}], 
+		"ropes": [], 
+		"solve": [
+			{"to": Vector2i(10, 15)}, 
+			{"to": Vector2i(12, 14)}, 
+			{"to": Vector2i(14, 14)}, 
+			{"to": Vector2i(20, 16)}, 
+			{"to": Vector2i(28, 16)}, 
+		], 
+	})
 	return out
 
 # ---------------------------------------------------------------- co-op

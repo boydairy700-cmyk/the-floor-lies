@@ -283,6 +283,8 @@ func load_level(idx: int, keep_deaths: = true) -> void :
 			"rect": Rect2(prr.position * T, prr.size * T), 
 			"gate": int(pl.get("gate", 0)), 
 			"latch": bool(pl.get("latch", false)), 
+			"hold": float(pl.get("hold", 0.0)), 
+			"timer": 0.0, 
 			"latched": false, 
 			"on": false, 
 			"press": 0.0, 
@@ -943,6 +945,11 @@ func _step_puzzles(dt: float) -> void :
 		if pz["kind"] == "plate":
 			if on and bool(pz["latch"]):
 				pz["latched"] = true
+			if on and float(pz.get("hold", 0.0)) > 0.0:
+				pz["timer"] = float(pz["hold"])
+			if float(pz.get("timer", 0.0)) > 0.0:
+				pz["timer"] = max(0.0, float(pz["timer"]) - dt)
+				on = true
 			if bool(pz["latched"]):
 				on = true
 			var was: bool = bool(pz["on"])
@@ -984,6 +991,12 @@ func _apply_gate(i: int, open: bool, dt: float) -> void :
 			tl["solid"] = not open
 			tl["off"].y = move_toward(float(tl["off"].y), - T if open else 0.0, dt * 320.0)
 			tl["a"] = move_toward(float(tl["a"]), 0.0 if open else 1.0, dt * 5.0)
+
+func solid_at(px: float, py: float) -> bool:
+	var k: = Vector2i(int(floor(px / T)), int(floor(py / T)))
+	if not tiles.has(k):
+		return false
+	return bool(tiles[k]["solid"])
 
 func _on_pad(rect: Rect2) -> bool:
 	if not p.is_empty() and Rect2(p["pos"], Vector2(PW, PH)).intersects(rect):

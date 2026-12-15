@@ -139,6 +139,14 @@ func _parse_args() -> void :
 			shots_dir = a.substr(13)
 			_run_secretshot(shots_dir)
 			return
+		elif a.begins_with("--soloplay="):
+			shots_dir = a.substr(12)
+			_run_soloplay(shots_dir)
+			return
+		elif a.begins_with("--stageshots="):
+			shots_dir = a.substr(14)
+			_run_stageshots(shots_dir)
+			return
 		elif a == "--parity":
 			_run_parity()
 			return
@@ -666,9 +674,12 @@ func _process(delta: float) -> void :
 			game.connect("level_cleared", Callable(self, "_on_cleared"))
 	if game != null and (state == "play" or state == "pause"):
 		_play_music_for(game.world)
-	if state == "play" and mode == "coop" and drive.size() == 2:
+	if state == "play" and drive.size() >= 1:
 		game.controls(drive[0]["dir"] < -0.1, drive[0]["dir"] > 0.1, bool(drive[0]["jump"]))
-		game.controls2(drive[1]["dir"] < -0.1, drive[1]["dir"] > 0.1, bool(drive[1]["jump"]))
+		if drive.size() >= 2:
+			game.controls2(drive[1]["dir"] < -0.1, drive[1]["dir"] > 0.1, bool(drive[1]["jump"]))
+		else:
+			game.controls2(false, false, false)
 	elif state == "play":
 		var l: = _has("left") or demo_dir < -0.1
 		var r: = _has("right") or demo_dir > 0.1
@@ -968,6 +979,10 @@ func _level_cell(i: int) -> Rect2:
 	if rows > 5:
 		cols = 7
 		w = 128.0
+		rows = int(ceil(float(lv_count()) / float(cols)))
+	if rows > 5:
+		cols = 8
+		w = 118.0
 	var total: = float(cols) * w + float(cols - 1) * gap
 	var x0: = (1280.0 - total) * 0.5
 	var row: = int(i / cols)
@@ -1448,6 +1463,105 @@ func _run_parity() -> void :
 	var ok_twin: bool = String(game.state) == "won"
 	print("PARITY twins both_in_doors_clears=%s state=%s twin=%s" % [str(ok_twin), game.state, str(game.twin)])
 	print("PARITY done music=%s twins=%s" % ["ok" if ok_music else "FAIL", "ok" if ok_twin else "FAIL"])
+	get_tree().quit()
+
+
+func _gap_ahead(a: Dictionary, dirn: float) -> bool:
+	if dirn == 0.0:
+		return false
+	var x: float = a["pos"].x + (28.0 if dirn > 0.0 else 0.0) + dirn * 10.0
+	var y: float = a["pos"].y + 36.0 + 6.0
+	return not game.solid_at(x, y)
+
+func _walk_to(tx: int, ty: int, max_t: float) -> bool:
+	var el: = 0.0
+	var hold: = 0.0
+	var target_x: float = float(tx) * 40.0 + 6.0
+	var feet_target: float = float(ty + 1) * 40.0
+	while el < max_t:
+		await get_tree().process_frame
+		el += get_process_delta_time()
+		var a: Dictionary = game.p
+		var dx: float = target_x - a["pos"].x
+		var dirn: = 0.0
+		if abs(dx) > 4.0:
+			dirn = 1.0 if dx > 0.0 else -1.0
+		var jump: = false
+		if hold > 0.0:
+			hold -= get_process_delta_time()
+			jump = true
+		elif bool(a["ground"]):
+			var feet: float = a["pos"].y + 36.0
+			if feet > feet_target + 8.0 and abs(dx) < 88.0:
+				jump = true
+			elif _spike_ahead(a, dirn) or _gap_ahead(a, dirn):
+				jump = true
+			if jump:
+				hold = 0.26
+		if not bool(a["ground"]) and abs(dx) < 26.0 and float(a["vel"].y) > 0.0:
+			dirn = 0.0
+		drive = [{"dir": dirn, "jump": jump}]
+		if String(game.state) == "won":
+			drive = []
+			return true
+		if String(game.state) == "dead":
+			drive = []
+			return false
+		if abs(dx) <= 6.0 and bool(a["ground"]) and abs((a["pos"].y + 36.0) - feet_target) < 10.0:
+			drive = []
+			return true
+	drive = []
+	return false
+
+func _run_soloplay(dir: String) -> void :
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(dir)
+	shots_dir = dir
+	mode = "solo"
+	var all: Array = LV.all()
+	var bad: = 0
+	for i in all.size():
+		var d: Dictionary = all[i]
+		var steps: Array = d.get("solve", [])
+		if steps.is_empty():
+			continue
+		game.set_coop(false)
+		game.set_levels(all)
+		game.load_level(i, false)
+		state = "play"
+		intro_t = 0.0
+		drive = []
+		var ok: = true
+		var note: = ""
+		for si in steps.size():
+			var to: Vector2i = steps[si]["to"]
+			var got: bool = await _walk_to(to.x, to.y, 9.0)
+			if not got:
+				var a2: Dictionary = game.p
+				note = "step %d: stuck at x=%d y=%d (want %d,%d, gstate=%s)" % [si + 1, int(a2["pos"].x), int(a2["pos"].y), to.x, to.y, game.state]
+				ok = false
+				break
+		print("SOLOPLAY %2d %s %s %s" % [i + 1, "ok" if ok else "FAIL", d["name_en"], note])
+		if not ok:
+			bad += 1
+	print("SOLOPLAY done, %d failures" % bad)
+	demo_active = false
+	get_tree().quit()
+
+
+func _run_stageshots(dir: String) -> void :
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(dir)
+	shots_dir = dir
+	mode = "solo"
+	for i in [32, 33, 34, 35, 36]:
+		start_level(i)
+		await get_tree().create_timer(1.9).timeout
+		await _cap("stage_%02d" % (i + 1))
+	state = "levels"
+	await get_tree().create_timer(0.5).timeout
+	await _cap("levelselect")
+	demo_active = false
 	get_tree().quit()
 
 func _run_coopcheck() -> void :
