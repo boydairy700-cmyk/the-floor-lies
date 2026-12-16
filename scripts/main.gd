@@ -1076,14 +1076,45 @@ func _draw_levels() -> void :
 			draw_rect(Rect2(cell.position + Vector2(0, 3), cell.size), Color(0, 0, 0, 0.3), true)
 			draw_pill_shape(cell, 18.0, bg.lerp(Color(0.16, 0.19, 0.29), a))
 			draw_pill_shape(Rect2(cell.position + Vector2(1, 1), Vector2(cell.size.x - 2, 3)), 2.0, Color(0.85, 0.6, 0.3, 0.55))
-			draw_string(f_x, Vector2(cell.position.x, cell.position.y + cell.size.y * 0.54), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40 if cell.size.y > 96 else 34, accent)
-			draw_string(f_reg, Vector2(cell.position.x + 6, cell.position.y + cell.size.y * 0.85), lvl_name(i), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x - 12, 17 if cell.size.y > 96 else 15, C_MUTED)
+			draw_string(f_x, Vector2(cell.position.x, cell.position.y + cell.size.y * 0.50), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 40 if cell.size.y > 96 else (30 if cell.size.y < 80 else 34), accent)
+			_draw_level_name(lvl_name(i), cell)
 		else:
 			draw_pill_shape(cell, 18.0, bg)
 			draw_string(f_x, Vector2(cell.position.x, cell.position.y + 50), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 34, Color(0.3, 0.33, 0.43))
 			var lc: Vector2 = cell.position + Vector2(cell.size.x * 0.5, cell.size.y - 26.0)
 			draw_rect(Rect2(lc + Vector2(-7, -2), Vector2(14, 12)), Color(0.34, 0.37, 0.47), true)
 			draw_arc(lc + Vector2(0, -3), 6.0, PI, TAU, 12, Color(0.34, 0.37, 0.47), 2.5)
+
+func _fit_size(txt: String, width: float, start: int, floor_size: int) -> int:
+	var sz: int = start
+	while sz > floor_size and f_reg.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > width:
+		sz -= 1
+	return sz
+
+func _draw_level_name(nm: String, cell: Rect2) -> void:
+	var w: float = cell.size.x - 10.0
+	var base: int = 17 if cell.size.y > 96 else 15
+	var sz: int = _fit_size(nm, w, base, 12)
+	var x: float = cell.position.x + 5.0
+	if f_reg.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= w:
+		draw_string(f_reg, Vector2(x, cell.position.y + cell.size.y * 0.85), nm, HORIZONTAL_ALIGNMENT_CENTER, w, sz, C_MUTED)
+		return
+	sz = 12
+	var words: PackedStringArray = nm.split(" ")
+	var l1: String = ""
+	var l2: String = ""
+	for wd in words:
+		var cand: String = (l1 + " " + wd).strip_edges()
+		if l1 == "" or f_reg.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= w:
+			l1 = cand
+		else:
+			l2 = (l2 + " " + wd).strip_edges()
+	if l2 == "":
+		sz = _fit_size(nm, w, 12, 9)
+		draw_string(f_reg, Vector2(x, cell.position.y + cell.size.y * 0.85), nm, HORIZONTAL_ALIGNMENT_CENTER, w, sz, C_MUTED)
+		return
+	draw_string(f_reg, Vector2(x, cell.position.y + cell.size.y * 0.70), l1, HORIZONTAL_ALIGNMENT_CENTER, w, sz, C_MUTED)
+	draw_string(f_reg, Vector2(x, cell.position.y + cell.size.y * 0.93), l2, HORIZONTAL_ALIGNMENT_CENTER, w, sz, C_MUTED)
 
 func _draw_hud() -> void :
 	if game.reversed:
@@ -2057,6 +2088,13 @@ func _run_w1shots(dir: String) -> void :
 	state = "levels"
 	await get_tree().create_timer(0.9).timeout
 	await _cap("w1_levelselect")
+	lang = "ar"
+	_apply_lang()
+	await get_tree().create_timer(0.4).timeout
+	await _cap("w1_levelselect_ar")
+	lang = "en"
+	_apply_lang()
+	await get_tree().create_timer(0.2).timeout
 	for i in [37, 41, 44, 46]:
 		start_level(i)
 		await get_tree().create_timer(1.6).timeout
