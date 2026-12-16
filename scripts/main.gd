@@ -21,7 +21,7 @@ var state: = "menu"
 var mode: = "solo"
 var level_index: = 0
 var total_deaths: = 0
-var unlocked: = 1
+var unlocked: = 47
 var muted: = false
 var music_muted: = false
 var music: AudioStreamPlayer
@@ -153,6 +153,9 @@ func _parse_args() -> void :
 			return
 		elif a == "--parity":
 			_run_parity()
+			return
+		elif a.begins_with("--w1shots="):
+			_run_w1shots(a.substr(10))
 			return
 		elif a.begins_with("--srcshot="):
 			_run_srcshot(a.substr(10))
@@ -349,7 +352,8 @@ func lv_count() -> int:
 	return lv_list().size()
 
 func lv_open(i: int) -> bool:
-	return true if mode == "coop" else i < unlocked
+	# proof build: every stage is open so the new World 1 block can be played at once
+	return true
 
 func lvl_name(i: int) -> String:
 	var d: Dictionary = lv_list()[i]
@@ -1039,11 +1043,15 @@ func _level_cell(i: int) -> Rect2:
 	if rows > 5:
 		cols = 8
 		w = 118.0
+		rows = int(ceil(float(lv_count()) / float(cols)))
+	if rows > 5:
+		h = 68.0
+		gap = 6.0
 	var total: = float(cols) * w + float(cols - 1) * gap
 	var x0: = (1280.0 - total) * 0.5
 	var row: = int(i / cols)
 	var col: = i % cols
-	var y0: = 190.0 if rows <= 4 else 176.0
+	var y0: = 190.0 if rows <= 4 else (166.0 if rows > 5 else 176.0)
 	return Rect2(x0 + float(col) * (w + gap), y0 + float(row) * (h + gap), w, h)
 
 func _draw_levels() -> void :
@@ -2038,6 +2046,22 @@ func _cap(name: String) -> void :
 
 var clip_stages: Array = []
 var clip_budget: float = 95.0
+
+func _run_w1shots(dir: String) -> void :
+	demo_active = true
+	DirAccess.make_dir_recursive_absolute(dir)
+	shots_dir = dir
+	mode = "solo"
+	lang = "en"
+	_apply_lang()
+	state = "levels"
+	await get_tree().create_timer(0.9).timeout
+	await _cap("w1_levelselect")
+	for i in [37, 41, 44, 46]:
+		start_level(i)
+		await get_tree().create_timer(1.6).timeout
+		await _cap("w1_stage_%02d" % (i + 1))
+	get_tree().quit()
 
 func _run_srcshot(dir: String) -> void :
 	demo_active = true

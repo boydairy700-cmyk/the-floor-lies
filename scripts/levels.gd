@@ -714,6 +714,7 @@ static func all() -> Array:
 			{"to": Vector2i(28, 16)}, 
 		], 
 	})
+	out.append_array(world1())
 	return out
 
 # ---------------------------------------------------------------- co-op
@@ -721,6 +722,186 @@ static func all() -> Array:
 # can do: one holds a plate or a rope so the other can pass, and the one who
 # passed has to give the first player a way through. `solve` is the intended
 # solution, in order, and `--coopcheck` replays it to prove the wiring works.
+
+
+# ---------------------------------------------------------------- WORLD 1
+# Ten hand-built stages that teach one thing: the floor lies to you.
+# Every stage is authored for a single idea and escalates from the last.
+static func world1() -> Array:
+	var out: Array = []
+
+	# 1 - one lie. The first crumble you ever meet.
+	out.append({
+		"name": "أول كذبة", 
+		"name_en": "First Lie", 
+		"taunt": "الأرض تنكسر تحتك. امش ولا توقف.", 
+		"taunt_en": "The floor breaks under you. Walk, do not stop.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 15, 1), Rect2(18, 17, 14, 1)], 
+		"crumble": [Rect2(15, 17, 3, 1)], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(28, 16)}], 
+	})
+
+	# 2 - two lies with real ground between them, so the lesson repeats.
+	out.append({
+		"name": "كذبتان", 
+		"name_en": "Two Lies", 
+		"taunt": "مرتين، وتتعلم.", 
+		"taunt_en": "Twice, and you learn.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 10, 1), Rect2(13, 17, 7, 1), Rect2(23, 17, 9, 1)], 
+		"crumble": [Rect2(10, 17, 3, 1), Rect2(20, 17, 3, 1)], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(28, 16)}], 
+	})
+
+	# 3 - the floor is simply not there. A crumble and a hole, same run.
+	out.append({
+		"name": "خطوتان", 
+		"name_en": "Two Steps", 
+		"taunt": "بعض الأرض ما موجودة أصلا.", 
+		"taunt_en": "Some of the floor was never there.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 10, 1), Rect2(13, 17, 7, 1), Rect2(23, 17, 9, 1)], 
+		"crumble": [Rect2(20, 17, 3, 1)], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(28, 16)}], 
+	})
+
+	# 4 - a bridge that leaves while you are on it.
+	out.append({
+		"name": "جسر يختفي", 
+		"name_en": "Vanishing Bridge", 
+		"taunt": "الجسر ما يحب ينتظر.", 
+		"taunt_en": "The bridge does not like to wait.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 12, 1), Rect2(16, 17, 16, 1)], 
+		"crumble": [], 
+		"vanish": [Rect2(12, 17, 4, 1)], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(28, 16)}], 
+	})
+
+	# 5 - two kinds of lie in one run: crumble behind you, vanish ahead.
+	out.append({
+		"name": "أرض مزدوجة", 
+		"name_en": "Double Floor", 
+		"taunt": "نص الأرض ينكسر، ونصها يختفي.", 
+		"taunt_en": "Half the floor breaks. Half of it leaves.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 8, 1), Rect2(12, 17, 8, 1), Rect2(23, 17, 9, 1)], 
+		"crumble": [Rect2(8, 17, 4, 1)], 
+		"vanish": [Rect2(20, 17, 3, 1)], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(28, 16)}], 
+	})
+
+	# 6 - three lies in a row, each with real ground to recover on.
+	out.append({
+		"name": "ثلاث كذبات", 
+		"name_en": "Three Lies", 
+		"taunt": "ثلاث مرات، وكل مرة أسرع.", 
+		"taunt_en": "Three times, and each one is faster.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(29, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 7, 1), Rect2(10, 17, 6, 1), Rect2(19, 17, 5, 1), Rect2(26, 17, 6, 1)], 
+		"crumble": [Rect2(7, 17, 3, 1), Rect2(16, 17, 3, 1), Rect2(24, 17, 2, 1)], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(29, 16)}], 
+	})
+
+	# 7 - a wall with steps. The floor is not the only way up.
+	out.append({
+		"name": "طابقين", 
+		"name_en": "Two Floors", 
+		"taunt": "الباب فوق. الأرض تحت.", 
+		"taunt_en": "The door is up there. The floor is down here.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(28, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 20, 1), Rect2(21, 17, 11, 1), Rect2(20, 12, 1, 5), Rect2(15, 15, 2, 1), Rect2(17, 13, 2, 1), Rect2(19, 12, 3, 1)], 
+		"crumble": [], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(15, 14)}, {"to": Vector2i(17, 12)}, {"to": Vector2i(20, 11)}, {"to": Vector2i(24, 16)}, {"to": Vector2i(28, 16)}], 
+	})
+
+	# 8 - gravity pulls up, and the ceiling has a soft spot.
+	out.append({
+		"name": "السقف أرض", 
+		"name_en": "The Ceiling Is Floor", 
+		"taunt": "اقلب نفسك. حتى السقف يكذب.", 
+		"taunt_en": "Flip yourself. Even the ceiling lies.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 6), 
+		"door": Rect2(29, 4, 1, 2), 
+		"flip": true, 
+		"solid": [Rect2(0, 0, 1, 18), Rect2(31, 0, 1, 18), Rect2(0, 3, 32, 1)], 
+		"crumble": [Rect2(15, 3, 2, 1)], 
+		"vanish": [], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(29, 5)}], 
+	})
+
+	# 9 - two bridges that leave, with a real hole between them.
+	out.append({
+		"name": "جسران", 
+		"name_en": "Two Bridges", 
+		"taunt": "اثنين يختفون، وواحد ما كان موجود.", 
+		"taunt_en": "Two of them leave, and one was never there.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(29, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 6, 1), Rect2(10, 17, 6, 1), Rect2(20, 17, 12, 1)], 
+		"crumble": [], 
+		"vanish": [Rect2(6, 17, 4, 1), Rect2(16, 17, 4, 1)], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(29, 16)}], 
+	})
+
+	# 10 - the signature stage: every lie of the world in one run.
+	out.append({
+		"name": "الكذبة الطويلة", 
+		"name_en": "The Long Lie", 
+		"taunt": "كل شي كذب في هذي الغرفة. اوصل.", 
+		"taunt_en": "Everything lied in this room. Get to the door.", 
+		"world": 0, 
+		"spawn": Vector2i(2, 16), 
+		"door": Rect2(29, 15, 1, 2), 
+		"solid": frame() + [Rect2(0, 17, 8, 1), Rect2(11, 17, 6, 1), Rect2(20, 17, 4, 1), Rect2(26, 17, 6, 1)], 
+		"crumble": [Rect2(8, 17, 3, 1)], 
+		"vanish": [Rect2(17, 17, 3, 1)], 
+		"spikes": [], 
+		"traps": [], 
+		"solve": [{"to": Vector2i(29, 16)}], 
+	})
+
+	return out
 
 static func coop_all() -> Array:
 	var out: Array = []
