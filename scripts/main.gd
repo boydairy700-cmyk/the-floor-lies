@@ -15,6 +15,7 @@ const C_RED: = Color(0.894, 0.341, 0.18)
 const C_TEXT: = Color(0.949, 0.937, 0.902)
 const C_MUTED: = Color(0.545, 0.596, 0.722)
 const C_PANEL: = Color(0.086, 0.102, 0.169)
+const VERSION: = "1.9"
 
 var game: Node2D
 var state: = "menu"
@@ -162,6 +163,9 @@ func _parse_args() -> void :
 			return
 		elif a == "--joytest":
 			_run_joytest()
+			return
+		elif a == "--touchtest":
+			_run_touchtest()
 			return
 		elif a == "--coopcheck":
 			_run_coopcheck()
@@ -481,14 +485,22 @@ func _input(event: InputEvent) -> void :
 	if demo_active:
 		return
 	if event is InputEventScreenTouch:
-		var idx: int = event.index
+		touch_seen = true
 		if event.pressed:
-			var tgt: = _hit(event.position)
-			if tgt != "":
-				press[idx] = tgt
-				_press_action(tgt)
+			_touch_begin(event.index, _fix_pos(event.position))
 		else:
-			press.erase(idx)
+			_touch_end(event.index)
+	elif event is InputEventScreenDrag:
+		touch_seen = true
+		_touch_move(event.index, _fix_pos(event.position))
+	elif event is InputEventMouseButton:
+		# last-resort path for a device that only ever reports a mouse; it stops
+		# being used the moment a real touch arrives, so the two never double-fire
+		if not touch_seen and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_touch_begin(-1, _fix_pos(event.position))
+			else:
+				_touch_end(-1)
 	elif event is InputEventKey:
 		var k: int = event.keycode
 		if event.pressed and not event.echo and (k == KEY_ESCAPE or k == KEY_P):
@@ -503,6 +515,7 @@ func _input(event: InputEvent) -> void :
 				press.erase(100000 + k)
 	elif event is InputEventJoypadButton:
 		var jd: int = event.device
+		joy_seen[jd] = Time.get_ticks_msec()
 		if not joy_state.has(jd):
 			joy_state[jd] = {"jump": false, "b_left": false, "b_right": false}
 		match event.button_index:
@@ -513,36 +526,79 @@ func _input(event: InputEvent) -> void :
 			JOY_BUTTON_DPAD_RIGHT:
 				joy_state[jd]["b_right"] = event.pressed
 	elif event is InputEventJoypadMotion:
+		joy_seen[event.device] = Time.get_ticks_msec()
 		if event.axis == JOY_AXIS_LEFT_X:
 			joy_axis[event.device] = event.axis_value
+
+var touch_seen: = false
+
+func _touch_begin(idx: int, pos: Vector2) -> void :
+	var tgt: String = _hit(pos)
+	if tgt == "":
+		press.erase(idx)
+		return
+	press[idx] = tgt
+	_press_action(tgt)
+
+func _touch_end(idx: int) -> void :
+	press.erase(idx)
+
+func _touch_move(idx: int, pos: Vector2) -> void :
+	var tgt: String = _hit(pos)
+	if String(press.get(idx, "")) == tgt:
+		return
+	press.erase(idx)
+	if tgt != "":
+		press[idx] = tgt
+
+# Godot maps touch into the 1280x720 design space for us. If a device ever hands
+# us raw window pixels instead, map them so the buttons still line up.
+func _fix_pos(p: Vector2) -> Vector2:
+	if p.x >= 0.0 and p.y >= 0.0 and p.x <= 1280.0 and p.y <= 720.0:
+		return p
+	var ws: Vector2i = DisplayServer.window_get_size()
+	if ws.x <= 0 or ws.y <= 0:
+		return p
+	var sc: float = min(float(ws.x) / 1280.0, float(ws.y) / 720.0)
+	if sc <= 0.0:
+		return p
+	var off: = Vector2((float(ws.x) - 1280.0 * sc) * 0.5, (float(ws.y) - 720.0 * sc) * 0.5)
+	return (p - off) / sc
+
+func _notification(what: int) -> void :
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		press.clear()
+		if game != null:
+			game.controls(false, false, false)
+			game.controls2(false, false, false)
 
 func _hit(pos: Vector2) -> String:
 	if Rect2(500, 660, 280, 52).has_point(pos):
 		return "testsnd"
 	if state == "play":
-		if _c(pos, 1232, 56, 44):
+		if _c(pos, 1232, 56, 62):
 			return "pause"
-		if _c(pos, 1136, 56, 40):
+		if _c(pos, 1136, 56, 56):
 			return "restart"
 		if mode == "coop":
-			if _c(pos, 96, 656, 62):
+			if _c(pos, 96, 656, 74):
 				return "left"
-			if _c(pos, 232, 656, 62):
+			if _c(pos, 232, 656, 74):
 				return "right"
-			if _c(pos, 368, 640, 70):
+			if _c(pos, 368, 640, 84):
 				return "jump"
-			if _c(pos, 912, 640, 70):
+			if _c(pos, 912, 640, 84):
 				return "jump2"
-			if _c(pos, 1048, 656, 62):
+			if _c(pos, 1048, 656, 74):
 				return "left2"
-			if _c(pos, 1184, 656, 62):
+			if _c(pos, 1184, 656, 74):
 				return "right2"
 			return ""
-		if _c(pos, 112, 640, 96):
+		if Rect2(0, 536, 208, 184).has_point(pos):
 			return "left"
-		if _c(pos, 296, 640, 96):
+		if Rect2(200, 536, 208, 184).has_point(pos):
 			return "right"
-		if _c(pos, 1148, 626, 116):
+		if Rect2(1020, 500, 260, 220).has_point(pos):
 			return "jump"
 		return ""
 	if state == "menu":
@@ -732,21 +788,25 @@ func _process(delta: float) -> void :
 		else:
 			game.controls2(false, false, false)
 	elif state == "play":
-		var l: = _has("left") or demo_dir < -0.1
-		var r: = _has("right") or demo_dir > 0.1
-		var j: = _has("jump") or demo_jump
-		if joy_dev[0] >= 0:
+		var l: bool = _has("left") or demo_dir < -0.1
+		var r: bool = _has("right") or demo_dir > 0.1
+		var j: bool = _has("jump") or demo_jump
+		if _joy_live(joy_dev[0]):
 			var d0: = _joy_dir(joy_dev[0])
-			l = d0 < -0.1
-			r = d0 > 0.1
-			j = _joy_jump(joy_dev[0])
+			l = l or d0 < -0.1
+			r = r or d0 > 0.1
+			j = j or _joy_jump(joy_dev[0])
 		game.controls(l, r, j)
 		if mode == "coop":
-			if joy_dev[1] >= 0:
+			var l2: bool = _has("left2")
+			var r2: bool = _has("right2")
+			var j2: bool = _has("jump2")
+			if _joy_live(joy_dev[1]):
 				var d1: = _joy_dir(joy_dev[1])
-				game.controls2(d1 < -0.1, d1 > 0.1, _joy_jump(joy_dev[1]))
-			else:
-				game.controls2(_has("left2"), _has("right2"), _has("jump2"))
+				l2 = l2 or d1 < -0.1
+				r2 = r2 or d1 > 0.1
+				j2 = j2 or _joy_jump(joy_dev[1])
+			game.controls2(l2, r2, j2)
 		else:
 			game.controls2(false, false, false)
 		if intro_t > 0.0:
@@ -871,7 +931,7 @@ func _draw_menu() -> void :
 	_draw_colour_pill_at(Rect2(150, 34, 104, 46))
 	_draw_sound(Vector2(1216, 56))
 	_draw_music(Vector2(1216, 132))
-	draw_string(f_reg, Vector2(0, 690), "v1.7", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	draw_string(f_reg, Vector2(0, 690), "v" + VERSION, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
 
 func _draw_menu_hero() -> void :
 	var bx: = 150.0
@@ -2118,6 +2178,124 @@ func _run_srcshot(dir: String) -> void :
 	await _cap("coop_sources_ar")
 	get_tree().quit()
 
+var tt_win: Vector2i = Vector2i.ZERO
+var tt_scale: = 1.0
+var tt_off: = Vector2.ZERO
+var tt_bad: = 0
+
+func _tt_setup() -> void :
+	tt_win = DisplayServer.window_get_size()
+	tt_scale = min(float(tt_win.x) / 1280.0, float(tt_win.y) / 720.0)
+	tt_off = Vector2((float(tt_win.x) - 1280.0 * tt_scale) * 0.5, (float(tt_win.y) - 720.0 * tt_scale) * 0.5)
+
+# push a finger in WINDOW coordinates, the way the OS delivers a real touch, so
+# the stretch/letterbox transform is exercised exactly as it is on a phone
+func _tt_push(pressed: bool, pos: Vector2, idx: int = 0) -> void :
+	var e: = InputEventScreenTouch.new()
+	e.index = idx
+	e.position = tt_off + pos * tt_scale
+	e.pressed = pressed
+	get_window().push_input(e, false)
+
+func _tt_tap(pos: Vector2) -> void :
+	_tt_push(true, pos)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_tt_push(false, pos)
+
+func _tt_check(label: String, ok: bool) -> void :
+	print("TOUCHTEST %s %s" % ["ok  " if ok else "FAIL", label])
+	if not ok:
+		tt_bad += 1
+
+func _run_touchtest() -> void :
+	demo_active = false
+	tt_bad = 0
+	press.clear()
+	state = "menu"
+	mode = "solo"
+	joy_dev = [-1, -1]
+	await get_tree().create_timer(0.4).timeout
+	_tt_setup()
+	print("TOUCHTEST window=%s design_scale=%.4f offset=%s fps=%d" % [str(tt_win), tt_scale, str(tt_off), Engine.get_frames_per_second()])
+	await _tt_tap(Vector2(640, 408))
+	await get_tree().create_timer(0.25).timeout
+	_tt_check("menu PLAY starts a level (state=%s)" % state, state == "play")
+	# movement is measured on stage 1, which is flat and hazard-free
+	start_level(0)
+	await get_tree().create_timer(2.0).timeout
+	var px0: float = game.p["pos"].x
+	_tt_push(true, Vector2(296, 640))
+	await get_tree().create_timer(1.0).timeout
+	_tt_push(false, Vector2(296, 640))
+	var px1: float = game.p["pos"].x
+	_tt_check("right button walks right (%.1f -> %.1f)" % [px0, px1], px1 - px0 > 60.0)
+	await get_tree().create_timer(0.5).timeout
+	var px2: float = game.p["pos"].x
+	_tt_push(true, Vector2(112, 640))
+	await get_tree().create_timer(0.8).timeout
+	_tt_push(false, Vector2(112, 640))
+	var px3: float = game.p["pos"].x
+	_tt_check("left button walks left (%.1f -> %.1f)" % [px2, px3], px2 - px3 > 40.0)
+	# fresh stage so the jump starts from a live, grounded player
+	start_level(0)
+	await get_tree().create_timer(2.0).timeout
+	var y0: float = game.p["pos"].y
+	var ymin: float = y0
+	_tt_push(true, Vector2(1148, 626))
+	for i in 30:
+		await get_tree().process_frame
+		ymin = min(ymin, game.p["pos"].y)
+	_tt_push(false, Vector2(1148, 626))
+	_tt_check("jump button leaves the floor (y %.1f -> %.1f, gstate=%s, ground=%s)" % [y0, ymin, game.state, str(game.p["ground"])], ymin < y0 - 20.0)
+	await _tt_tap(Vector2(1232, 56))
+	await get_tree().create_timer(0.25).timeout
+	_tt_check("pause button opens pause (state=%s)" % state, state == "pause")
+	await _tt_tap(Vector2(640, 339))
+	await get_tree().create_timer(0.25).timeout
+	_tt_check("resume button returns to play (state=%s)" % state, state == "play")
+	joy_dev[0] = 0
+	joy_state[0] = {"jump": false, "b_left": false, "b_right": false}
+	joy_axis[0] = 0.0
+	joy_seen.erase(0)
+	await get_tree().create_timer(0.3).timeout
+	var q0: float = game.p["pos"].x
+	_tt_push(true, Vector2(296, 640))
+	await get_tree().create_timer(0.9).timeout
+	_tt_push(false, Vector2(296, 640))
+	var q1: float = game.p["pos"].x
+	_tt_check("touch still walks with an idle pad bound (%.1f -> %.1f)" % [q0, q1], q1 - q0 > 60.0)
+	var jb: = InputEventJoypadButton.new()
+	jb.device = 0
+	jb.button_index = JOY_BUTTON_DPAD_RIGHT
+	jb.pressed = true
+	_input(jb)
+	var w0: float = game.p["pos"].x
+	await get_tree().create_timer(0.8).timeout
+	var w1: float = game.p["pos"].x
+	jb.pressed = false
+	_input(jb)
+	_tt_check("a live pad still walks (%.1f -> %.1f)" % [w0, w1], w1 - w0 > 40.0)
+	joy_dev = [-1, -1]
+	joy_state.clear()
+	joy_axis.clear()
+	joy_seen.clear()
+	press.clear()
+	state = "levels"
+	mode = "solo"
+	await get_tree().create_timer(0.4).timeout
+	var first: int = max(0, lv_count() - 10)
+	for i in range(first, lv_count()):
+		var r: Rect2 = _level_cell(i)
+		await _tt_tap(r.get_center())
+		await get_tree().create_timer(0.2).timeout
+		_tt_check("stage %d %s reachable by touch" % [i + 1, lvl_name(i)], state == "play" and level_index == i)
+		state = "levels"
+		press.clear()
+		await get_tree().create_timer(0.05).timeout
+	print("TOUCHTEST done, %d failures" % tt_bad)
+	get_tree().quit()
+
 func _run_joytest() -> void :
 	demo_active = false
 	mode = "coop"
@@ -2161,27 +2339,28 @@ func _run_joytest() -> void :
 	_input(jb)
 	jm.axis_value = 0.0
 	_input(jm)
-	# B: touch must not fight a bound pad
+	# B: a bound pad must not take the touch buttons away
 	var px: float = game.p["pos"].x
 	press[999] = "left"
 	t = 0.0
 	while t < 0.4:
 		await get_tree().process_frame
 		t += get_process_delta_time()
-	var b_ignored: bool = abs(game.p["pos"].x - px) < 8.0
-	print("JOYTEST B touch ignored while pad bound=%s" % b_ignored)
-	if not b_ignored:
+	var b_touch: bool = game.p["pos"].x < px - 3.0
+	print("JOYTEST B touch works while pad bound=%s" % b_touch)
+	if not b_touch:
 		bad += 1
 	press.clear()
-	# C: touch still works when no pad is bound
+	# C: touch still works when no pad is bound (to the right, so B's leftward
+	# walk cannot already have pinned the player against the wall)
 	joy_dev = [-1, -1]
 	px = game.p["pos"].x
-	press[999] = "left"
+	press[999] = "right"
 	t = 0.0
 	while t < 0.4:
 		await get_tree().process_frame
 		t += get_process_delta_time()
-	var c_touch: bool = game.p["pos"].x < px - 3.0
+	var c_touch: bool = game.p["pos"].x > px + 3.0
 	print("JOYTEST C touch works unbound=%s" % c_touch)
 	if not c_touch:
 		bad += 1
@@ -2218,6 +2397,20 @@ func _run_joytest() -> void :
 var joy_dev: Array = [-1, -1]
 var joy_state: Dictionary = {}
 var joy_axis: Dictionary = {}
+var joy_seen: Dictionary = {}
+
+# A pad only owns the controls while it is actually being used: recently sent an
+# event, or is holding a direction/button. A pad that is merely connected (phones
+# and headsets can report one) must never take the touch buttons away.
+func _joy_live(dev: int) -> bool:
+	if dev < 0:
+		return false
+	if Time.get_ticks_msec() - int(joy_seen.get(dev, -1000000)) < 2000:
+		return true
+	var st: Dictionary = joy_state.get(dev, {})
+	if bool(st.get("jump", false)) or bool(st.get("b_left", false)) or bool(st.get("b_right", false)):
+		return true
+	return abs(float(joy_axis.get(dev, 0.0))) > 0.25
 
 func _key_target(k: int) -> String:
 	if state != "play":

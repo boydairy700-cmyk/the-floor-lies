@@ -5,7 +5,7 @@ const T: = {
 	"play": {"en": "PLAY", "ar": "ابدأ"}, 
 	"continue": {"en": "CONTINUE · LEVEL %d", "ar": "تابع · المستوى %d"}, 
 	"levels": {"en": "LEVELS", "ar": "المستويات"}, 
-	"tagline": {"en": "A trap platformer · 32 stages + 6 co-op", "ar": "لعبة أفخاخ · 32 مرحلة + 6 تعاون"}, 
+	"tagline": {"en": "A trap platformer · 47 stages + 6 co-op", "ar": "لعبة أفخاخ · 47 مرحلة + 6 تعاون"}, 
 	"level": {"en": "LEVEL %d", "ar": "المستوى %d"}, 
 	"hint": {"en": "Buttons below · left, right, jump", "ar": "الأزرار تحت · يمين ويسار وقفز"}, 
 	"paused": {"en": "PAUSED", "ar": "متوقف"}, 
