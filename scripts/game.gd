@@ -135,6 +135,7 @@ var ctl_left: = false
 var ctl_right: = false
 var ctl_jump: = false
 var prev_jump: = false
+var jumps: = 0
 var ctl_prev_left: = false
 var ctl_prev_right: = false
 
@@ -371,6 +372,10 @@ func restart() -> void :
 
 
 func _process(delta: float) -> void :
+	# a phone that hitches must not lose a jump or tunnel through a floor: the
+	# whole step is built for 60fps, so never advance it by more than a 30fps
+	# frame at a time
+	delta = minf(delta, 1.0 / 30.0)
 	t += delta
 	if wind_amp != 0.0:
 		wind_t += delta
@@ -492,6 +497,7 @@ func _step_player(dt: float) -> void :
 		p["sy"] = 1.24
 		_puff(p["pos"] + Vector2(PW * 0.5, PH), 5, Color(0.6, 0.66, 0.85, 0.5), 60.0)
 		shake = max(shake, 0.1)
+		jumps += 1
 		_sfx("jump")
 		_puff(p["pos"] + Vector2(PW * 0.5, PH), 5, Color(0.62, 0.68, 0.86, 0.5), 70.0)
 	if ctl_jump == false and p["vel"].y * gdir < -260.0:

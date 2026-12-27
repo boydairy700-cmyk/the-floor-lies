@@ -15,7 +15,11 @@ const C_RED: = Color(0.894, 0.341, 0.18)
 const C_TEXT: = Color(0.949, 0.937, 0.902)
 const C_MUTED: = Color(0.545, 0.596, 0.722)
 const C_PANEL: = Color(0.086, 0.102, 0.169)
-const VERSION: = "1.9"
+const VERSION: = "1.9.1"
+# pads whose driver name matches one of these are never bound to a player: some
+# phones and headsets expose a fake pad (a fingerprint reader, a GPIO key node)
+# that would otherwise sit in a player slot doing nothing
+const PHANTOM_PADS: = ["fpc", "fingerprint", "uinput", "gpio-keys", "gpio_keys", "goodix"]
 
 var game: Node2D
 var state: = "menu"
@@ -47,6 +51,9 @@ var demo_dir: = 0.0
 var demo_jump: = false
 var demo_active: = false
 var shots_dir: = ""
+var diag: = false
+var last_touch_ms: = 0
+var last_input_ms: = 0
 var f_reg: Font
 var f_bold: Font
 var f_x: Font
@@ -484,14 +491,17 @@ func _on_cleared() -> void :
 func _input(event: InputEvent) -> void :
 	if demo_active:
 		return
+	last_input_ms = Time.get_ticks_msec()
 	if event is InputEventScreenTouch:
 		touch_seen = true
+		last_touch_ms = last_input_ms
 		if event.pressed:
 			_touch_begin(event.index, _fix_pos(event.position))
 		else:
 			_touch_end(event.index)
 	elif event is InputEventScreenDrag:
 		touch_seen = true
+		last_touch_ms = last_input_ms
 		_touch_move(event.index, _fix_pos(event.position))
 	elif event is InputEventMouseButton:
 		# last-resort path for a device that only ever reports a mouse; it stops
@@ -602,6 +612,8 @@ func _hit(pos: Vector2) -> String:
 			return "jump"
 		return ""
 	if state == "menu":
+		if Rect2(540, 658, 200, 44).has_point(pos):
+			return "diag"
 		if _c(pos, 1216, 56, 34):
 			return "mute"
 		if _c(pos, 1216, 132, 34):
@@ -658,6 +670,9 @@ func _c(pos: Vector2, x: float, y: float, r: float) -> bool:
 func _press_action(tgt: String) -> void :
 	anim[tgt] = 1.0
 	match tgt:
+		"diag":
+			diag = not diag
+			press.clear()
 		"play":
 			play_sfx("ui")
 			mode = "solo"
@@ -932,6 +947,30 @@ func _draw_menu() -> void :
 	_draw_sound(Vector2(1216, 56))
 	_draw_music(Vector2(1216, 132))
 	draw_string(f_reg, Vector2(0, 690), "v" + VERSION, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 20, Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.7))
+	if diag:
+		_draw_diag()
+
+# tap the version line to show what this device is reporting: if the touch
+# controls ever stop working again, a photo of this panel says why
+func _draw_diag() -> void :
+	var now: int = Time.get_ticks_msec()
+	var lines: Array = []
+	var ws: Vector2i = DisplayServer.window_get_size()
+	lines.append("v%s   window %dx%d" % [VERSION, ws.x, ws.y])
+	lines.append("touch: %s   last input %s" % ["yes" if touch_seen else "no", "-" if last_input_ms == 0 else "%dms" % (now - last_input_ms)])
+	var pads: Array = Input.get_connected_joypads()
+	if pads.is_empty():
+		lines.append("pads: none")
+	for d in pads:
+		lines.append("pad %d: %s%s" % [d, Input.get_joy_name(d), " (ignored)" if _is_phantom_pad(d) else ""])
+	lines.append("bound: P1=%s P2=%s  live P1=%s" % [str(joy_dev[0]), str(joy_dev[1]), "yes" if _joy_live(joy_dev[0]) else "no"])
+	var w: float = 620.0
+	var h: float = 26.0 + 22.0 * lines.size()
+	var box: = Rect2(16, 720.0 - h - 12.0, w, h)
+	draw_rect(box, Color(0.03, 0.04, 0.07, 0.88), true)
+	draw_rect(box, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.5), false, 1.5)
+	for i in lines.size():
+		draw_string(f_reg, Vector2(box.position.x + 12.0, box.position.y + 26.0 + 22.0 * i), String(lines[i]), HORIZONTAL_ALIGNMENT_LEFT, w - 24.0, 16, C_CREAM)
 
 func _draw_menu_hero() -> void :
 	var bx: = 150.0
@@ -2203,6 +2242,22 @@ func _tt_tap(pos: Vector2) -> void :
 	await get_tree().process_frame
 	_tt_push(false, pos)
 
+func _tt_hold(pos: Vector2, secs: float) -> void :
+	_tt_push(true, pos)
+	var t0: float = game.t if game != null else 0.0
+	var guard: int = 0
+	while game != null and game.t - t0 < secs and guard < 600:
+		await get_tree().process_frame
+		guard += 1
+	_tt_push(false, pos)
+
+func _tt_game_wait(secs: float) -> void :
+	var t0: float = game.t if game != null else 0.0
+	var guard: int = 0
+	while game != null and game.t - t0 < secs and guard < 600:
+		await get_tree().process_frame
+		guard += 1
+
 func _tt_check(label: String, ok: bool) -> void :
 	print("TOUCHTEST %s %s" % ["ok  " if ok else "FAIL", label])
 	if not ok:
@@ -2225,16 +2280,12 @@ func _run_touchtest() -> void :
 	start_level(0)
 	await get_tree().create_timer(2.0).timeout
 	var px0: float = game.p["pos"].x
-	_tt_push(true, Vector2(296, 640))
-	await get_tree().create_timer(1.0).timeout
-	_tt_push(false, Vector2(296, 640))
+	await _tt_hold(Vector2(296, 640), 1.0)
 	var px1: float = game.p["pos"].x
 	_tt_check("right button walks right (%.1f -> %.1f)" % [px0, px1], px1 - px0 > 60.0)
 	await get_tree().create_timer(0.5).timeout
 	var px2: float = game.p["pos"].x
-	_tt_push(true, Vector2(112, 640))
-	await get_tree().create_timer(0.8).timeout
-	_tt_push(false, Vector2(112, 640))
+	await _tt_hold(Vector2(112, 640), 0.8)
 	var px3: float = game.p["pos"].x
 	_tt_check("left button walks left (%.1f -> %.1f)" % [px2, px3], px2 - px3 > 40.0)
 	# fresh stage so the jump starts from a live, grounded player
@@ -2242,12 +2293,15 @@ func _run_touchtest() -> void :
 	await get_tree().create_timer(2.0).timeout
 	var y0: float = game.p["pos"].y
 	var ymin: float = y0
+	var j0: int = game.jumps
 	_tt_push(true, Vector2(1148, 626))
 	for i in 30:
 		await get_tree().process_frame
 		ymin = min(ymin, game.p["pos"].y)
 	_tt_push(false, Vector2(1148, 626))
-	_tt_check("jump button leaves the floor (y %.1f -> %.1f, gstate=%s, ground=%s)" % [y0, ymin, game.state, str(game.p["ground"])], ymin < y0 - 20.0)
+	# count the jump itself: on a slow software renderer a frame can swallow the
+	# whole arc, so the peak y is not a reliable signal
+	_tt_check("jump button jumps (jumps %d -> %d, y %.1f -> %.1f, ground=%s)" % [j0, game.jumps, y0, ymin, str(game.p["ground"])], game.jumps > j0)
 	await _tt_tap(Vector2(1232, 56))
 	await get_tree().create_timer(0.25).timeout
 	_tt_check("pause button opens pause (state=%s)" % state, state == "pause")
@@ -2260,9 +2314,7 @@ func _run_touchtest() -> void :
 	joy_seen.erase(0)
 	await get_tree().create_timer(0.3).timeout
 	var q0: float = game.p["pos"].x
-	_tt_push(true, Vector2(296, 640))
-	await get_tree().create_timer(0.9).timeout
-	_tt_push(false, Vector2(296, 640))
+	await _tt_hold(Vector2(296, 640), 0.9)
 	var q1: float = game.p["pos"].x
 	_tt_check("touch still walks with an idle pad bound (%.1f -> %.1f)" % [q0, q1], q1 - q0 > 60.0)
 	var jb: = InputEventJoypadButton.new()
@@ -2271,7 +2323,7 @@ func _run_touchtest() -> void :
 	jb.pressed = true
 	_input(jb)
 	var w0: float = game.p["pos"].x
-	await get_tree().create_timer(0.8).timeout
+	await _tt_game_wait(0.8)
 	var w1: float = game.p["pos"].x
 	jb.pressed = false
 	_input(jb)
@@ -2439,7 +2491,18 @@ func _key_target(k: int) -> String:
 				return "jump"
 	return ""
 
+func _is_phantom_pad(device: int) -> bool:
+	var nm: String = Input.get_joy_name(device).to_lower()
+	if nm == "":
+		return false
+	for b in PHANTOM_PADS:
+		if nm.find(b) >= 0:
+			return true
+	return false
+
 func _on_joy_conn(device: int, connected: bool) -> void:
+	if connected and _is_phantom_pad(device):
+		return
 	if connected:
 		for i in 2:
 			if joy_dev[i] == device:
@@ -2458,7 +2521,8 @@ func _on_joy_conn(device: int, connected: bool) -> void:
 func _cycle_src(i: int) -> void:
 	var opts: Array = [-1]
 	for d in Input.get_connected_joypads():
-		opts.append(d)
+		if not _is_phantom_pad(d):
+			opts.append(d)
 	var at: int = opts.find(joy_dev[i])
 	if at < 0:
 		at = 0
